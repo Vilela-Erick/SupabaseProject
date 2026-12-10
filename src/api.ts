@@ -33,7 +33,7 @@ type Database = {
 
 const errorMessages: Record<string, string> = {
   invalid_image: 'El servicio rechazó la imagen. Usa un PNG, JPEG o WebP de hasta 5 MiB.',
-  unauthenticated: 'La sesión no está disponible. Vuelve a conectar e inténtalo de nuevo.',
+  unauthenticated: 'La sesión no está disponible. Recarga la página e inténtalo de nuevo.',
   analysis_failed: 'Gemini no pudo generar un plan válido. Inténtalo de nuevo o elige otra imagen.',
   internal_error: 'El servicio no pudo guardar el análisis. Inténtalo de nuevo en unos minutos.',
   IW404: 'El proyecto o la tarea ya no está disponible.',
@@ -57,7 +57,7 @@ function httpMessage(status: number) {
   switch (status) {
     case 400: return 'El servicio rechazó la solicitud de análisis (HTTP 400).'
     case 401:
-    case 403: return 'El servicio rechazó la sesión. Vuelve a conectar e inténtalo de nuevo.'
+    case 403: return 'El servicio rechazó la sesión. Recarga la página e inténtalo de nuevo.'
     case 404: return 'La función de análisis no está disponible (HTTP 404).'
     case 413: return 'El servicio rechazó el tamaño de la imagen (HTTP 413).'
     case 429: return 'El servicio recibió demasiadas solicitudes. Espera un momento y vuelve a intentarlo.'
@@ -129,6 +129,10 @@ function createRemoteApi(): InwuApi {
         const response: Response = error.context
         const payload: unknown = await response.json().catch(() => undefined)
         const code = errorCode(payload)
+        if (code === 'analysis_failed' && payload && typeof payload === 'object' &&
+          'message' in payload && typeof payload.message === 'string' && payload.message.trim()) {
+          throw new Error(payload.message)
+        }
         if (code && Object.hasOwn(errorMessages, code)) throw { code }
         throw new Error(httpMessage(response.status))
       }

@@ -53,6 +53,7 @@ export function App() {
     : projects[0]
   const missingProject = route.view === 'projects' && route.projectId && !project
   const sectionLabel = route.view === 'team' ? 'Equipo' : route.view === 'analyze' ? 'Nuevo proyecto' : 'Proyectos'
+  const showNewProject = workspace && route.view !== 'analyze' && (route.view !== 'projects' || projects.length > 0)
 
   function workerRegistered(worker: Worker) {
     setWorkspace(current => current && { ...current, workers: [...current.workers, worker]
@@ -107,7 +108,7 @@ export function App() {
           </div>
           <div className="topbar-actions">
             {isDemo && <span className="demo-pill"><span /> Demo</span>}
-            {workspace && route.view !== 'analyze' && <a className="button button-primary" href="#/analizar"><Plus size={17} /> Nuevo proyecto</a>}
+            {showNewProject && <a className="button button-primary" href="#/analizar"><Plus size={17} /> Nuevo proyecto</a>}
           </div>
         </header>
 
