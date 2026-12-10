@@ -1,4 +1,6 @@
 import '@fontsource-variable/inter/wght.css'
 import { createRoot } from 'react-dom/client'
+import { App } from './App'
+import './styles.css'
 
-createRoot(document.getElementById('root')!).render(<main>InWU</main>)
+createRoot(document.getElementById('root')!).render(<App />)
