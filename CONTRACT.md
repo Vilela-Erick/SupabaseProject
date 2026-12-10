@@ -7,14 +7,15 @@ Este documento define la interfaz que implementarán ambos agentes. Las tablas s
 | Tabla | Campos |
 | --- | --- |
 | `workers` | `id`, `owner_id` (UUID de Auth), `name` (texto), `skills` (lista de `Skill`), `created_at` |
-| `projects` | `id`, `owner_id`, `title` (texto), `created_at`. Cada análisis exitoso crea un proyecto. |
+| `projects` | `id`, `owner_id`, `title` (texto), `created_at`, `is_example` (booleano). Cada análisis exitoso de Gemini crea un proyecto. |
 | `tasks` | `id`, `project_id`, `title` (texto), `description` (texto), `required_skills` (lista de `Skill`), `status` (`TaskStatus`), `assignee_id` (UUID de `workers` o `null`), `position` (entero desde 0, único por proyecto), `created_at` |
 | `task_dependencies` | `project_id`, `task_id`, `depends_on_task_id`. La clave es el par `(task_id, depends_on_task_id)`. Ambos extremos pertenecen al mismo proyecto. |
 
 - `Skill` es uno de estos valores: `frontend`, `backend`, `ui_ux`, `database`, `qa`, `devops`. `skills` y `required_skills` contienen al menos un valor y omiten duplicados. La UI puede mostrar etiquetas en español y envía los valores de esta lista.
 - `TaskStatus` es `todo`, `in_progress` o `done`. Todas las tareas se crean en `todo`.
 - El frontend reutiliza la sesión de Supabase Auth y llama a `signInAnonymously()` si no tiene sesión. Las consultas y operaciones requieren el JWT de esa sesión. Para la demo, cada cuenta anónima ve sus propios trabajadores y proyectos.
-- RLS limita la lectura y el registro de trabajadores al propietario (`auth.uid()`). Las lecturas de tareas y dependencias siguen al propietario del proyecto. `assignee_id` solo admite trabajadores del propietario del proyecto. La creación del plan pasa por la Edge Function y los cambios de estado por la RPC; el cliente carece de escritura directa sobre proyectos, tareas y dependencias.
+- Supabase inicializa el equipo de ejemplo al crear una cuenta anónima. El equipo se puede editar o eliminar y la inicialización ocurre una sola vez, sin afectar cuentas anteriores.
+- RLS limita la lectura y la gestión de trabajadores al propietario (`auth.uid()`). Las lecturas de tareas y dependencias siguen al propietario del proyecto. `assignee_id` solo admite trabajadores del propietario del proyecto y se pone en `null` al eliminar a un asignado. El cliente crea planes mediante la Edge Function o la RPC de ejemplo y cambia estados por RPC.
 
 ## Operaciones
 
@@ -22,8 +23,10 @@ Este documento define la interfaz que implementarán ambos agentes. Las tablas s
 | --- | --- | --- |
 | Leer `workers` | `SELECT` ordenado por `created_at`, luego `id` | Filas de trabajadores del usuario |
 | Registrar trabajador en `workers` | `INSERT` de `{ name, skills }`. La base genera `id`, `owner_id` desde `auth.uid()` y `created_at`. El nombre se recorta y debe tener entre 1 y 100 caracteres. | Fila creada con `.select().single()` |
+| Editar o quitar trabajador en `workers` | `UPDATE` de `{ name, skills }` o `DELETE`, filtrado por `id` | Fila actualizada o `id` eliminado |
 | Leer `projects` | `SELECT` ordenado por `created_at` descendente, luego `id` ascendente | Proyectos del usuario, para recuperar el tablero tras recargar |
 | Edge Function `analyze-interface` | `POST` con `Authorization: Bearer <access_token>` y cuerpo `multipart/form-data`. Campo `image` (PNG, JPEG o WebP, hasta 5 MiB). | HTTP 201 y un `Board` |
+| RPC `create_example_project` | Sin argumentos | `Board` de ejemplo guardado. Reabrir conserva el avance del tablero. |
 | RPC `get_project_board` | `{ p_project_id: UUID }` | `Board` |
 | RPC `set_task_status` | `{ p_task_id: UUID, p_status: TaskStatus }` | `Board` actualizado del proyecto |
 
@@ -36,7 +39,7 @@ type Board = {
 
 `Project` y `Task` son las filas de `projects` y `tasks`. Las tareas y sus `dependency_ids` van ordenados por `position` de la tarea correspondiente. `dependency_ids` lista los prerrequisitos directos y vale `[]` cuando no hay ninguno. El nombre del asignado se resuelve a partir de `assignee_id` y la lista de trabajadores.
 
-La Edge Function usa `{ "code": "...", "message": "..." }` para errores propios. Códigos: `invalid_image` (400), `unauthenticated` (401), `analysis_failed` (502, incluye respuesta de Gemini inválida) y `internal_error` (500). El frontend también maneja errores HTTP de la plataforma usando el estado de la respuesta. Las RPC devuelven errores de Supabase con SQLSTATE `IW404` para recursos ausentes o ajenos, `IW409` para dependencias pendientes e `IW422` para estados o transiciones inválidos. La interfaz toma decisiones a partir del código.
+La Edge Function usa `{ "code": "...", "message": "..." }` para errores propios. Códigos: `invalid_image` (400), `unauthenticated` (401), `gemini_quota` (429), `analysis_failed` (502, incluye respuesta de Gemini inválida), `gemini_unavailable` (503 tras un reintento) e `internal_error` (500). El frontend también maneja errores HTTP de la plataforma usando el estado de la respuesta. Las RPC devuelven errores de Supabase con SQLSTATE `IW404` para recursos ausentes o ajenos, `IW409` para dependencias pendientes e `IW422` para estados o transiciones inválidos. La interfaz toma decisiones a partir del código.
 
 ## Análisis y dependencias
 
@@ -56,6 +59,8 @@ type Analysis = {
 ```
 
 El backend valida que los textos obligatorios y la lista de tareas tengan contenido, que las habilidades estén en el catálogo y que las referencias sean únicas y resuelvan dentro del mismo análisis. Rechaza dependencias duplicadas, autorreferencias y ciclos. Convierte `ref` en UUID y usa el orden de entrada para `position`. Persiste proyecto, tareas, asignaciones y dependencias en una sola transacción. La imagen se usa durante el análisis y el plan es el resultado persistido.
+
+La demo instantánea utiliza un análisis preparado del dashboard y lo guarda mediante la misma función transaccional de planes. El tablero se identifica con `is_example` y conserva las mismas reglas de asignación y dependencias. La RPC no llama a Gemini.
 
 ## Asignación y Kanban
 

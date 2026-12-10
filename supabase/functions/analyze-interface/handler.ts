@@ -156,14 +156,23 @@ export function createHandler(config: Config, request: typeof fetch = fetch) {
       if (!config.geminiKey) throw new Error("GEMINI_API_KEY no configurada");
       let plan: Analysis;
       try {
-        plan = await generatePlan(image, config, request);
+        try {
+          plan = await generatePlan(image, config, request);
+        } catch (error) {
+          if (!(error instanceof GeminiError) || error.status !== 503) throw error;
+          await new Promise(resolve => setTimeout(resolve, 750));
+          plan = await generatePlan(image, config, request);
+        }
       } catch (error) {
         const upstreamStatus = error instanceof GeminiError ? error.status : undefined;
         console.warn("Gemini analysis failed", upstreamStatus ?? (error instanceof Error ? error.name : "unknown"));
-        const message = upstreamStatus === 429
-          ? "Se alcanzó un límite de Gemini. Intenta de nuevo más tarde."
-          : "Gemini no pudo generar un plan válido para esta imagen.";
-        return errorResponse(502, "analysis_failed", message);
+        if (upstreamStatus === 429) {
+          return errorResponse(429, "gemini_quota", "Gemini alcanzó su cuota. Puedes probar la demo instantánea o volver a intentarlo más tarde.");
+        }
+        if (upstreamStatus === 503) {
+          return errorResponse(503, "gemini_unavailable", "Gemini no está disponible en este momento. Puedes probar la demo instantánea o volver a intentarlo más tarde.");
+        }
+        return errorResponse(502, "analysis_failed", "Gemini no pudo generar un plan válido para esta imagen.");
       }
 
       const saved = await request(`${config.supabaseUrl}/rest/v1/rpc/create_interface_plan`, {

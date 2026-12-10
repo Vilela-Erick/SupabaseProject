@@ -95,8 +95,24 @@ test("rejects spoofed MIME and files above 5 MiB before calling Gemini", async (
   assert.equal(requests.length, 2);
 });
 
+test("returns a distinct quota error and does not persist a project", async () => {
+  const { handler, requests } = stub(new Response(null, { status: 429 }));
+  const response = await handler(upload());
+  assert.equal(response.status, 429);
+  assert.equal((await response.json()).code, "gemini_quota");
+  assert.equal(requests.length, 2);
+});
+
+test("retries transient Gemini unavailability once and does not persist if it continues", async () => {
+  const { handler, requests } = stub(new Response(null, { status: 503 }));
+  const response = await handler(upload());
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).code, "gemini_unavailable");
+  assert.equal(requests.length, 3);
+  assert.equal(requests[1].url, requests[2].url);
+});
+
 for (const [label, response] of [
-  ["quota", new Response(null, { status: 429 })],
   ["malformed JSON", geminiResponse("{")],
   ["truncated generation", geminiResponse(JSON.stringify(plan), "MAX_TOKENS")],
   ["missing dependency", geminiResponse(JSON.stringify({ ...plan, tasks: [task("a", ["b"])] }))],
@@ -107,7 +123,6 @@ for (const [label, response] of [
     assert.equal(result.status, 502);
     const error = await result.json();
     assert.equal(error.code, "analysis_failed");
-    if (label === "quota") assert.match(error.message, /límite/);
     assert.equal(requests.length, 2);
   });
 }
