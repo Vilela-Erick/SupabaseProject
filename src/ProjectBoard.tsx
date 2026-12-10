@@ -133,8 +133,11 @@ export function ProjectBoard({ project, workers, board: initialBoard }: { projec
       <header className="project-heading">
         <span className="page-icon" aria-hidden="true"><FolderKanban size={26} strokeWidth={1.8} /></span>
         <div>
-          <h1>{project.title}</h1>
-          <p>{isDemo ? 'Proyecto de ejemplo con tareas y dependencias de prueba.' : 'Plan de desarrollo generado a partir de la interfaz.'}</p>
+          <div className="board-title">
+            <h1>{project.title}</h1>
+            {project.is_example && <span className="subtle-pill">Análisis de ejemplo</span>}
+          </div>
+          <p>{project.is_example || isDemo ? 'Tablero basado en un análisis preparado del dashboard.' : 'Plan de desarrollo generado a partir de la interfaz.'}</p>
         </div>
       </header>
       {loadError && <ErrorNotice retry={refresh}>{loadError}</ErrorNotice>}

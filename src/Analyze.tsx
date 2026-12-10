@@ -1,19 +1,26 @@
-import { ArrowLeft, ArrowRight, FileImage, ImagePlus, LoaderCircle, UploadCloud, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, FileImage, ImagePlus, LoaderCircle, Play, UploadCloud, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { api, describeError, isDemo } from './api'
+import { api, describeError, errorCode, isDemo } from './api'
 import { imageTypes, validateImage } from './contract'
 import type { Board } from './contract'
 import { ErrorNotice } from './components'
+import type { InterfaceExample } from './examples'
 
-export function Analyze({ onCreated }: { onCreated: (board: Board) => void }) {
+export function Analyze({ example, onCreated }: { example?: InterfaceExample; onCreated: (board: Board) => void }) {
   const [image, setImage] = useState<File | null>(null)
+  const [usingExample, setUsingExample] = useState(Boolean(example))
   const [preview, setPreview] = useState('')
   const [previewFailed, setPreviewFailed] = useState(false)
   const [dragging, setDragging] = useState(false)
-  const [analyzing, setAnalyzing] = useState(false)
+  const [operation, setOperation] = useState<'analyze' | 'example' | null>(null)
   const [error, setError] = useState('')
+  const [showDemoAction, setShowDemoAction] = useState(false)
   const input = useRef<HTMLInputElement>(null)
+  const selectedExample = usingExample ? example : undefined
+  const imageName = selectedExample?.title ?? image?.name
+  const previewUrl = selectedExample?.image ?? preview
+  const busy = operation !== null
 
   useEffect(() => {
     if (!image) return
@@ -27,21 +34,38 @@ export function Analyze({ onCreated }: { onCreated: (board: Board) => void }) {
     setError(issue ?? '')
     setPreview('')
     setPreviewFailed(false)
+    setShowDemoAction(false)
+    setUsingExample(false)
     setImage(issue ? null : file)
+  }
+
+  async function createProject(action: () => Promise<Board>, operation: 'analyze' | 'example') {
+    setError('')
+    setShowDemoAction(false)
+    setOperation(operation)
+    try {
+      onCreated(await action())
+    } catch (error) {
+      const code = errorCode(error)
+      setShowDemoAction(code === 'gemini_quota' || code === 'gemini_unavailable')
+      setError(describeError(error, 'No se pudo crear el proyecto.'))
+    } finally {
+      setOperation(null)
+    }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!image || analyzing) return
-    setError('')
-    setAnalyzing(true)
-    try {
-      onCreated(await api.analyze(image))
-    } catch (error) {
-      setError(describeError(error, 'No se pudo crear el proyecto.'))
-    } finally {
-      setAnalyzing(false)
-    }
+    if (busy || (!image && !selectedExample)) return
+    if (isDemo) return createProject(() => api.createExampleProject(), 'example')
+    return createProject(async () => {
+      if (image) return api.analyze(image)
+      if (!selectedExample) throw new Error('Selecciona una imagen para analizar.')
+      const response = await fetch(selectedExample.image)
+      if (!response.ok) throw new Error('No se pudo cargar la captura de ejemplo. Inténtalo de nuevo.')
+      const file = new File([await response.blob()], `${selectedExample.id}.png`, { type: 'image/png' })
+      return api.analyze(file)
+    }, 'analyze')
   }
 
   return (
@@ -52,26 +76,32 @@ export function Analyze({ onCreated }: { onCreated: (board: Board) => void }) {
       </header>
       <form className="panel analyze-form" onSubmit={submit} aria-labelledby="upload-title">
         <div className="panel-heading"><h2 id="upload-title">Imagen de la interfaz</h2></div>
-        <input ref={input} type="file" accept={imageTypes.join(',')} hidden disabled={analyzing} onChange={event => {
+        <input ref={input} type="file" accept={imageTypes.join(',')} hidden disabled={busy} onChange={event => {
           const file = event.currentTarget.files?.[0]
           if (file) select(file)
           event.currentTarget.value = ''
         }} />
-        <div className={`dropzone${dragging ? ' is-dragging' : ''}${image ? ' has-image' : ''}`}
-          onDragOver={event => { event.preventDefault(); if (!analyzing) setDragging(true) }}
+        <div className={`dropzone${dragging ? ' is-dragging' : ''}${imageName ? ' has-image' : ''}`}
+          onDragOver={event => { event.preventDefault(); if (!busy) setDragging(true) }}
           onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false) }}
           onDrop={event => {
             event.preventDefault()
             setDragging(false)
-            if (!analyzing && event.dataTransfer.files[0]) select(event.dataTransfer.files[0])
+            if (!busy && event.dataTransfer.files[0]) select(event.dataTransfer.files[0])
           }}>
-          {image ? (
+          {imageName ? (
             <>
-              {preview && !previewFailed ? <img className="image-preview" src={preview} alt="Vista previa de la interfaz" onError={() => setPreviewFailed(true)} /> : <FileImage size={30} aria-hidden="true" />}
+              {previewUrl && !previewFailed ? <img className="image-preview" src={previewUrl} alt={selectedExample?.alt ?? 'Vista previa de la interfaz'} onError={() => setPreviewFailed(true)} /> : <FileImage size={30} aria-hidden="true" />}
               <div className="file-row">
-                <div><strong>{image.name}</strong><p>{Math.max(1, Math.round(image.size / 1024))} KiB</p></div>
-                <button type="button" className="button button-small" onClick={() => input.current?.click()} disabled={analyzing}>Cambiar imagen</button>
-                <button type="button" className="button button-small icon-button" aria-label="Quitar imagen" onClick={() => { setImage(null); setPreview(''); setError('') }} disabled={analyzing}><X size={17} /></button>
+                <div><strong>{imageName}</strong><p>{image ? `${Math.max(1, Math.round(image.size / 1024))} KiB` : 'Captura de ejemplo'}</p></div>
+                <button type="button" className="button button-small" onClick={() => input.current?.click()} disabled={busy}>Cambiar imagen</button>
+                <button type="button" className="button button-small icon-button" aria-label="Quitar imagen" onClick={() => {
+                  setImage(null)
+                  setUsingExample(false)
+                  setPreview('')
+                  setError('')
+                  setShowDemoAction(false)
+                }} disabled={busy}><X size={17} /></button>
               </div>
             </>
           ) : (
@@ -83,14 +113,17 @@ export function Analyze({ onCreated }: { onCreated: (board: Board) => void }) {
             </>
           )}
         </div>
-        {isDemo && <p className="analysis-note">Modo demo. La imagen se usa para probar la carga y el tablero se genera con tareas de ejemplo.</p>}
+        {isDemo && <p className="analysis-note">Modo local. Al continuar se abre un tablero con tareas de ejemplo.</p>}
         {error && <ErrorNotice>{error}</ErrorNotice>}
-        {analyzing && <p className="analysis-note" role="status">{isDemo ? 'Preparando el tablero de ejemplo…' : 'Gemini está analizando la imagen y generando el plan…'}</p>}
+        {showDemoAction && <button className="button alternative-action" type="button" disabled={busy} onClick={() => void createProject(() => api.createExampleProject(), 'example')}>
+          <Play size={16} aria-hidden="true" /> Abrir tablero de ejemplo
+        </button>}
+        {busy && <p className="analysis-note" role="status">{operation === 'example' ? 'Abriendo el tablero de ejemplo…' : 'Gemini está analizando la imagen y generando el plan…'}</p>}
         <div className="form-actions">
-          <a className="button button-ghost" href="#/proyectos"><ArrowLeft size={16} /> Volver a proyectos</a>
-          <button type="submit" className="button button-primary" disabled={!image || analyzing}>
-            {analyzing ? 'Generando…' : isDemo ? 'Generar tablero de ejemplo' : 'Analizar con Gemini'}
-            {analyzing ? <LoaderCircle className="spin" size={17} /> : <ArrowRight size={17} />}
+          <a className="button button-ghost" href="#/inicio"><ArrowLeft size={16} /> Volver al inicio</a>
+          <button type="submit" className="button button-primary" disabled={!imageName || busy}>
+            {operation === 'analyze' ? 'Generando…' : isDemo ? 'Abrir tablero de ejemplo' : 'Analizar con Gemini'}
+            {operation === 'analyze' ? <LoaderCircle className="spin" size={17} /> : <ArrowRight size={17} />}
           </button>
         </div>
       </form>

@@ -1,6 +1,6 @@
 import type { InwuApi } from './api'
 import { availableTransitions, validateImage } from './contract'
-import type { Board, Project, Skill, TaskStatus, Worker } from './contract'
+import type { Board, Project, Skill, Worker } from './contract'
 
 const storageKey = 'inwu-demo-v1'
 const ownerId = '6c043785-8da5-4c66-8c82-ecd0149fb035'
@@ -73,21 +73,18 @@ function makeBoard(project: Project, workers: Worker[], existing: Board[]): Boar
 
 function seed(): DemoState {
   const team: [string, Skill[]][] = [
-    ['Valeria Torres', ['frontend', 'ui_ux']],
-    ['Mateo Ruiz', ['backend', 'database']],
-    ['Camila Vega', ['frontend', 'qa']],
-    ['Leo Ortiz', ['devops', 'qa']],
+    ['Alex', ['frontend']],
+    ['Daniel', ['backend']],
+    ['Sofía', ['ui_ux']],
+    ['Miguel', ['database']],
+    ['Valentina', ['qa']],
+    ['Lucas', ['devops']],
   ]
   const workers = team.map(([name, skills], index) => ({
     id: crypto.randomUUID(), owner_id: ownerId, name, skills,
     created_at: new Date(Date.parse(sampleDate) + index).toISOString(),
   }))
-  const board = makeBoard({ id: crypto.randomUUID(), owner_id: ownerId, title: 'Dashboard de comercio', created_at: sampleDate }, workers, [])
-  const statuses: TaskStatus[] = ['done', 'done', 'in_progress', 'in_progress']
-  return { workers, boards: [recalculate({
-    ...board,
-    tasks: board.tasks.map((task, index) => ({ ...task, status: statuses[index] ?? 'todo' })),
-  })] }
+  return { workers, boards: [] }
 }
 
 function save(state: DemoState) {
@@ -114,6 +111,25 @@ export const demoApi: InwuApi = {
     save(state)
     return worker
   },
+  async updateWorker(id, name, skills) {
+    const state = read()
+    const worker = state.workers.find(item => item.id === id)
+    if (!worker) throw { code: 'IW404' }
+    worker.name = name.trim()
+    worker.skills = skills
+    save(state)
+    return worker
+  },
+  async removeWorker(id) {
+    const state = read()
+    state.workers = state.workers.filter(worker => worker.id !== id)
+    for (const board of state.boards) {
+      for (const task of board.tasks) {
+        if (task.assignee_id === id) task.assignee_id = null
+      }
+    }
+    save(state)
+  },
   async listProjects() {
     return read().boards.map(board => board.project)
       .sort((a, b) => b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id))
@@ -125,9 +141,13 @@ export const demoApi: InwuApi = {
   },
   async analyze(image) {
     if (validateImage(image)) throw { code: 'invalid_image' }
-    await new Promise(resolve => window.setTimeout(resolve, 550))
+    return demoApi.createExampleProject()
+  },
+  async createExampleProject() {
     const state = read()
-    const project = { id: crypto.randomUUID(), owner_id: ownerId, title: 'Dashboard de comercio · Demo', created_at: new Date().toISOString() }
+    const saved = state.boards.find(board => board.project.is_example)
+    if (saved) return saved
+    const project = { id: crypto.randomUUID(), owner_id: ownerId, title: 'Dashboard administrativo', created_at: new Date().toISOString(), is_example: true }
     const board = makeBoard(project, state.workers, state.boards)
     state.boards.push(board)
     save(state)

@@ -1,17 +1,32 @@
-import { UserPlus, UsersRound } from 'lucide-react'
-import { useState } from 'react'
+import { Pencil, Save, Trash2, UserPlus, UsersRound } from 'lucide-react'
+import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { api, describeError } from './api'
 import { skillLabels, skills } from './contract'
 import type { Skill, Worker } from './contract'
 import { Avatar, ErrorNotice, SkillBadge } from './components'
 
-export function Team({ workers, onRegistered }: { workers: Worker[]; onRegistered: (worker: Worker) => void }) {
+export function Team({ workers, onSaved, onRemoved }: {
+  workers: Worker[]
+  onSaved: (worker: Worker) => void
+  onRemoved: (id: string) => void
+}) {
   const [name, setName] = useState('')
   const [selected, setSelected] = useState<Skill[]>([])
+  const [editing, setEditing] = useState<Worker | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const nameInput = useRef<HTMLInputElement>(null)
+
+  function selectWorker(worker: Worker | null) {
+    setEditing(worker)
+    setName(worker?.name ?? '')
+    setSelected(worker?.skills ?? [])
+    setError('')
+    setSuccess('')
+    nameInput.current?.focus()
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -30,13 +45,36 @@ export function Team({ workers, onRegistered }: { workers: Worker[]; onRegistere
 
     setSaving(true)
     try {
-      const worker = await api.registerWorker(trimmed, skills.filter(skill => selected.includes(skill)))
-      onRegistered(worker)
-      setSuccess(`Se registró a ${worker.name}.`)
+      const workerSkills = skills.filter(skill => selected.includes(skill))
+      const worker = editing
+        ? await api.updateWorker(editing.id, trimmed, workerSkills)
+        : await api.registerWorker(trimmed, workerSkills)
+      onSaved(worker)
+      setSuccess(editing ? `Se guardaron los cambios de ${worker.name}.` : `Se registró a ${worker.name}.`)
+      setEditing(null)
       setName('')
       setSelected([])
     } catch (error) {
-      setError(describeError(error, 'No se pudo registrar al trabajador.'))
+      setError(describeError(error, 'No se pudo guardar el trabajador.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function remove() {
+    if (!editing || saving) return
+    const worker = editing
+    if (!window.confirm(`¿Quitar a ${worker.name} del equipo? Sus tareas actuales quedarán sin asignar.`)) return
+    setSaving(true)
+    setError('')
+    setSuccess('')
+    try {
+      await api.removeWorker(worker.id)
+      onRemoved(worker.id)
+      selectWorker(null)
+      setSuccess(`Se quitó a ${worker.name} del equipo.`)
+    } catch (error) {
+      setError(describeError(error, 'No se pudo quitar al trabajador.'))
     } finally {
       setSaving(false)
     }
@@ -46,7 +84,7 @@ export function Team({ workers, onRegistered }: { workers: Worker[]; onRegistere
     <div className="page">
       <header className="project-heading">
         <span className="page-icon" aria-hidden="true"><UsersRound size={26} strokeWidth={1.8} /></span>
-        <div><h1>Equipo</h1><p>Registra a las personas que podrán recibir tareas en los próximos análisis.</p></div>
+        <div><h1>Equipo</h1><p>Gestiona las personas y habilidades disponibles para los próximos análisis.</p></div>
       </header>
       <div className="team-layout">
         <section className="panel" aria-labelledby="team-title">
@@ -59,14 +97,17 @@ export function Team({ workers, onRegistered }: { workers: Worker[]; onRegistere
               {workers.map(worker => <li key={worker.id}>
                 <Avatar name={worker.name} id={worker.id} />
                 <div><strong>{worker.name}</strong><div className="badges">{worker.skills.map(skill => <SkillBadge key={skill} skill={skill} />)}</div></div>
+                <button className="button button-small worker-edit" type="button" aria-label={`Editar a ${worker.name}`} disabled={saving} onClick={() => selectWorker(worker)}>
+                  <Pencil size={14} aria-hidden="true" /> Editar
+                </button>
               </li>)}
             </ul>
           )}
         </section>
         <form className="panel worker-form" onSubmit={submit} aria-labelledby="register-title">
-          <div className="panel-heading"><h2 id="register-title">Registrar trabajador</h2></div>
+          <div className="panel-heading"><h2 id="register-title">{editing ? 'Editar trabajador' : 'Registrar trabajador'}</h2></div>
           <label className="field" htmlFor="worker-name">Nombre
-            <input id="worker-name" value={name} onChange={event => setName(event.target.value)} autoComplete="off" placeholder="Nombre completo" required disabled={saving} />
+            <input ref={nameInput} id="worker-name" value={name} onChange={event => setName(event.target.value)} autoComplete="off" placeholder="Nombre completo" required disabled={saving} />
           </label>
           <fieldset disabled={saving}>
             <legend>Habilidades</legend>
@@ -83,7 +124,16 @@ export function Team({ workers, onRegistered }: { workers: Worker[]; onRegistere
           </fieldset>
           {error && <ErrorNotice>{error}</ErrorNotice>}
           {success && <p className="success" role="status">{success}</p>}
-          <button className="button button-primary" type="submit" disabled={saving}><UserPlus size={17} />{saving ? 'Registrando…' : 'Registrar trabajador'}</button>
+          <div className="worker-actions">
+            <button className="button button-primary" type="submit" disabled={saving}>
+              {editing ? <Save size={17} aria-hidden="true" /> : <UserPlus size={17} aria-hidden="true" />}
+              {saving ? 'Guardando…' : editing ? 'Guardar cambios' : 'Registrar trabajador'}
+            </button>
+            {editing && <>
+              <button className="button" type="button" disabled={saving} onClick={() => selectWorker(null)}>Cancelar</button>
+              <button className="button button-ghost worker-remove" type="button" disabled={saving} onClick={() => void remove()}><Trash2 size={16} aria-hidden="true" /> Quitar del equipo</button>
+            </>}
+          </div>
         </form>
       </div>
     </div>

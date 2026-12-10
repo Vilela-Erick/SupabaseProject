@@ -17,6 +17,7 @@ export type Project = {
   owner_id: string
   title: string
   created_at: string
+  is_example?: boolean
 }
 
 export type Worker = {

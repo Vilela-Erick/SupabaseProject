@@ -6,9 +6,12 @@ export interface InwuApi {
   connect(): Promise<void>
   listWorkers(): Promise<Worker[]>
   registerWorker(name: string, skills: Skill[]): Promise<Worker>
+  updateWorker(id: string, name: string, skills: Skill[]): Promise<Worker>
+  removeWorker(id: string): Promise<void>
   listProjects(): Promise<Project[]>
   getBoard(projectId: string): Promise<Board>
   analyze(image: File): Promise<Board>
+  createExampleProject(): Promise<Board>
   setStatus(taskId: string, status: TaskStatus): Promise<Board>
 }
 
@@ -16,17 +19,19 @@ const url = import.meta.env.VITE_SUPABASE_URL?.trim()
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim()
 export const isDemo = !url && !key
 
-type Table<Row, Insert = never> = { Row: Row; Insert: Insert; Update: never; Relationships: [] }
+type WorkerDetails = Pick<Worker, 'name' | 'skills'>
+type Table<Row, Insert = never, Update = never> = { Row: Row; Insert: Insert; Update: Update; Relationships: [] }
 type Database = {
   public: {
     Tables: {
-      workers: Table<Worker, { name: string; skills: Skill[] }>
+      workers: Table<Worker, WorkerDetails, WorkerDetails>
       projects: Table<Project>
     }
     Views: Record<never, never>
     Functions: {
       get_project_board: { Args: { p_project_id: string }; Returns: Board }
       set_task_status: { Args: { p_task_id: string; p_status: TaskStatus }; Returns: Board }
+      create_example_project: { Args: Record<never, never>; Returns: Board }
     }
   }
 }
@@ -35,6 +40,8 @@ const errorMessages: Record<string, string> = {
   invalid_image: 'El servicio rechazó la imagen. Usa un PNG, JPEG o WebP de hasta 5 MiB.',
   unauthenticated: 'La sesión no está disponible. Recarga la página e inténtalo de nuevo.',
   analysis_failed: 'Gemini no pudo generar un plan válido. Inténtalo de nuevo o elige otra imagen.',
+  gemini_quota: 'Gemini alcanzó su cuota. Puedes probar la demo instantánea o volver a intentarlo más tarde.',
+  gemini_unavailable: 'Gemini no está disponible en este momento. Puedes probar la demo instantánea o volver a intentarlo más tarde.',
   internal_error: 'El servicio no pudo guardar el análisis. Inténtalo de nuevo en unos minutos.',
   IW404: 'El proyecto o la tarea ya no está disponible.',
   IW409: 'Completa las dependencias antes de mover esta tarea.',
@@ -100,6 +107,18 @@ function createRemoteApi(): InwuApi {
       return data
     },
 
+    async updateWorker(id, name, skills) {
+      const { data, error } = await supabase().from('workers')
+        .update({ name: name.trim(), skills }).eq('id', id).select().single()
+      if (error) throw error
+      return data
+    },
+
+    async removeWorker(id) {
+      const { error } = await supabase().from('workers').delete().eq('id', id).select('id').single()
+      if (error) throw error
+    },
+
     async listProjects() {
       const { data, error } = await supabase().from('projects').select()
         .order('created_at', { ascending: false }).order('id')
@@ -137,6 +156,12 @@ function createRemoteApi(): InwuApi {
         throw new Error(httpMessage(response.status))
       }
       if (error || !data) throw new Error('No se pudo contactar con el servicio de análisis. Comprueba tu conexión.')
+      return data
+    },
+
+    async createExampleProject() {
+      const { data, error } = await supabase().rpc('create_example_project')
+      if (error) throw error
       return data
     },
 
