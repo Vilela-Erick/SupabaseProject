@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="560" viewBox="0 0 900 560">
+  <rect width="900" height="560" fill="#f7faf9"/>
+  <rect width="900" height="61" fill="#143a42"/>
+  <g font-family="Arial, sans-serif" fill="#17373c">
+    <text x="34" y="38" font-size="22" fill="#fff" font-weight="700">Mesa Clara</text>
+    <text x="668" y="37" font-size="13" fill="#d5eddf">Reservas</text><text x="757" y="37" font-size="13" fill="#d5eddf">Mis citas</text>
+    <text x="34" y="110" font-size="31" font-weight="700">Reserva una sala</text>
+    <text x="34" y="137" font-size="14" fill="#4f6b6d">Elige una fecha y un horario disponible.</text>
+    <rect x="34" y="166" width="526" height="358" rx="8" fill="#fff" stroke="#dce7e2"/>
+    <rect x="576" y="166" width="290" height="358" rx="8" fill="#fff" stroke="#dce7e2"/>
+    <text x="54" y="200" font-size="17" font-weight="700">Diciembre 2026</text>
+    <text x="488" y="200" font-size="20" fill="#496766">‹   ›</text>
+    <g fill="#527071" font-size="11" text-anchor="middle"><text x="87" y="238">LUN</text><text x="157" y="238">MAR</text><text x="227" y="238">MIÉ</text><text x="297" y="238">JUE</text><text x="367" y="238">VIE</text><text x="437" y="238">SÁB</text><text x="507" y="238">DOM</text></g>
+    <path d="M53 252H541M53 304H541M53 356H541M53 408H541M53 460H541M53 512H541" stroke="#e6efeb"/>
+    <circle cx="297" cy="330" r="18" fill="#1f5d59"/>
+    <g font-size="14" text-anchor="middle">
+      <text x="157" y="283">1</text><text x="227" y="283">2</text><text x="297" y="283">3</text><text x="367" y="283">4</text><text x="437" y="283">5</text><text x="507" y="283">6</text>
+      <text x="87" y="335">7</text><text x="157" y="335">8</text><text x="227" y="335">9</text><text x="297" y="335" fill="#fff" font-weight="700">10</text><text x="367" y="335">11</text><text x="437" y="335">12</text><text x="507" y="335">13</text>
+      <text x="87" y="387">14</text><text x="157" y="387">15</text><text x="227" y="387">16</text><text x="297" y="387">17</text><text x="367" y="387">18</text><text x="437" y="387">19</text><text x="507" y="387">20</text>
+      <text x="87" y="439">21</text><text x="157" y="439">22</text><text x="227" y="439">23</text><text x="297" y="439">24</text><text x="367" y="439">25</text><text x="437" y="439">26</text><text x="507" y="439">27</text>
+      <text x="87" y="491">28</text><text x="157" y="491">29</text><text x="227" y="491">30</text><text x="297" y="491">31</text>
+    </g>
+    <text x="596" y="200" font-size="17" font-weight="700">Jueves, 10 de diciembre</text>
+    <text x="596" y="224" font-size="12" fill="#527071">Sala Norte · Hasta 6 personas</text>
+    <text x="596" y="261" font-size="13" font-weight="700">Horarios disponibles</text>
+    <g stroke="#dce7e2"><rect x="596" y="278" width="116" height="36" rx="5" fill="#edf7f0"/><rect x="727" y="278" width="117" height="36" rx="5" fill="#fff"/><rect x="596" y="326" width="116" height="36" rx="5" fill="#fff"/><rect x="727" y="326" width="117" height="36" rx="5" fill="#fff"/></g>
+    <g font-size="13" text-anchor="middle"><text x="654" y="301">09:00</text><text x="785" y="301">10:30</text><text x="654" y="349">13:00</text><text x="785" y="349">16:00</text></g>
+    <path d="M596 392H844" stroke="#dce7e2"/>
+    <text x="596" y="418" font-size="12" fill="#527071">Duración</text><text x="844" y="418" text-anchor="end" font-size="12">60 minutos</text>
+    <rect x="596" y="461" width="248" height="38" rx="5" fill="#1f5d59"/>
+    <text x="720" y="485" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">Confirmar reserva</text>
+  </g>
+</svg>

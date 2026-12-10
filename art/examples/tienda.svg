@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="560" viewBox="0 0 900 560">
+  <rect width="900" height="560" fill="#fbfaf6"/>
+  <g font-family="Arial, sans-serif" fill="#262c20">
+    <path d="M0 65H900" stroke="#deded1"/>
+    <text x="35" y="43" font-size="26" font-weight="700" letter-spacing="3">VERDE</text>
+    <text x="265" y="40" font-size="13" font-weight="700">Plantas</text>
+    <text x="350" y="40" font-size="13">Macetas</text>
+    <text x="437" y="40" font-size="13">Cuidados</text>
+    <rect x="777" y="17" width="88" height="31" rx="4" fill="#e9edde"/>
+    <text x="794" y="37" font-size="12" font-weight="700">Bolsa · 0</text>
+    <text x="35" y="113" font-size="34" font-weight="700">Plantas de interior</text>
+    <text x="35" y="142" font-size="14" fill="#606750">Encuentra la planta adecuada para cada rincón.</text>
+    <rect x="689" y="93" width="175" height="36" rx="4" fill="#fbfaf6" stroke="#d6dac9"/>
+    <text x="707" y="116" font-size="13">Ordenar por popularidad</text>
+    <rect x="35" y="166" width="71" height="26" rx="13" fill="#334c35"/>
+    <text x="53" y="184" font-size="12" fill="#fff">Todas</text>
+    <text x="122" y="184" font-size="12">Bajo cuidado</text><text x="222" y="184" font-size="12">Poca luz</text>
+    <g>
+      <rect x="35" y="212" width="263" height="225" rx="5" fill="#e4ecdc"/>
+      <ellipse cx="166" cy="406" rx="66" ry="9" fill="#c5d3be"/>
+      <path d="M166 367Q152 297 179 251M165 357Q145 325 109 312M167 356Q192 323 224 295" fill="none" stroke="#496447" stroke-width="5"/>
+      <path d="M177 282C140 274 154 236 193 231C208 257 197 276 177 282ZM138 334C100 338 83 306 103 286C124 282 154 309 138 334ZM191 331C183 299 214 275 242 284C244 306 217 333 191 331Z" fill="#527a4f"/>
+      <path d="M127 358H205L194 408H139Z" fill="#c67f5e"/>
+      <text x="35" y="466" font-size="18" font-weight="700">Monstera</text><text x="35" y="489" font-size="14">$28.00</text>
+    </g>
+    <g>
+      <rect x="319" y="212" width="263" height="225" rx="5" fill="#efe6d4"/>
+      <ellipse cx="451" cy="406" rx="67" ry="9" fill="#dacbb3"/>
+      <path d="M451 365C419 323 401 295 405 261C438 265 451 316 451 365ZM451 367C452 301 460 268 488 243C497 285 480 332 451 367ZM448 367C428 326 418 302 432 268C453 293 459 332 448 367Z" fill="#748453"/>
+      <path d="M413 358H487L478 407H423Z" fill="#ad8c61"/>
+      <text x="319" y="466" font-size="18" font-weight="700">Sansevieria</text><text x="319" y="489" font-size="14">$24.00</text>
+    </g>
+    <g>
+      <rect x="603" y="212" width="262" height="225" rx="5" fill="#e7e7dc"/>
+      <ellipse cx="735" cy="406" rx="63" ry="9" fill="#cecec1"/>
+      <path d="M734 356Q718 311 743 253M733 345Q759 304 795 297M730 343Q698 299 672 293" fill="none" stroke="#42664b" stroke-width="5"/>
+      <path d="M740 279C715 271 719 239 754 242C766 264 754 275 740 279ZM700 314C666 317 655 293 664 277C697 276 710 292 700 314ZM764 326C757 294 781 280 811 284C816 303 786 331 764 326Z" fill="#3f694d"/>
+      <path d="M698 357H772L763 407H707Z" fill="#9b9f87"/>
+      <text x="603" y="466" font-size="18" font-weight="700">Philodendron</text><text x="603" y="489" font-size="14">$32.00</text>
+    </g>
+    <path d="M35 515H865" stroke="#deded1"/>
+    <text x="35" y="539" font-size="12" fill="#606750">Mostrando 3 de 18 plantas</text>
+  </g>
+</svg>
