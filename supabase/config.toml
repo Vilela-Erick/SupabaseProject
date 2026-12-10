@@ -1,0 +1,8 @@
+project_id = "inwu"
+
+[auth]
+enable_anonymous_sign_ins = true
+
+[functions.analyze-interface]
+# Supabase Auth validates the user's bearer token inside the handler.
+verify_jwt = false
