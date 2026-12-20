@@ -85,7 +85,7 @@ erDiagram
 
 Un borrador puede existir sin diseños ni integrantes. Los estados no planificados exigen un título de 1–100 caracteres; se preservan títulos antiguos más largos. Un proyecto de ejemplo siempre es planificado.
 
-La futura RPC de guardado deberá comprobar la revisión esperada y actualizar la fila del proyecto una vez por cambio lógico, dentro de la misma transacción que modifica sus relaciones. En este bloque el trigger controla únicamente las actualizaciones directas de la fila de `projects`; la coordinación de operaciones de escritura corresponde a la futura RPC.
+La RPC de guardado comprueba la revisión esperada y actualiza la fila del proyecto una vez por guardado, dentro de la misma transacción que modifica sus relaciones. La eliminación histórica de un trabajador desvincula su perfil de proyecto; un trigger invocador incrementa la revisión del borrador afectado para evitar que un cliente sobrescriba esa modificación. Los detalles están definidos en [DRAFT_RPC.md](DRAFT_RPC.md).
 
 ## Relaciones
 

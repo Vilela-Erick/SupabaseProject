@@ -80,9 +80,19 @@ docker exec -i supabase_db_inwu psql -U postgres -d postgres \
   -v ON_ERROR_STOP=1 < supabase/tests/board.sql
 docker exec -i supabase_db_inwu psql -U postgres -d postgres \
   -v ON_ERROR_STOP=1 < supabase/tests/project_persistence.sql
+docker exec -i supabase_db_inwu psql -U postgres -d postgres \
+  -v ON_ERROR_STOP=1 < supabase/tests/project_draft_rpcs.sql
 sed 's/\r$//' supabase/tests/project_persistence_concurrency.sh | bash
 ```
 
 Las pruebas SQL usan transacciones y revierten sus fixtures. La prueba concurrente usa dos sesiones independientes y elimina exclusivamente sus registros de prueba al terminar. No sube objetos a Storage. Los resultados están registrados en [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
+
+Desde PowerShell, ejecuta la prueba de integración con dos sesiones reales de Auth y PostgREST:
+
+```powershell
+& .\supabase\tests\run_project_draft_api.ps1
+```
+
+El ejecutor extrae las claves de la instancia exclusivamente local en memoria, las entrega al proceso de prueba y elimina las variables temporales al finalizar. La clave de servidor sirve para borrar los usuarios de prueba creados por esa ejecución. El script rechaza URLs externas. Las claves y los tokens de sesión permanecen fuera de la salida y de Git.
 
 Referencias: [Inicio local de Supabase](https://supabase.com/docs/guides/local-development/cli/getting-started) y [reinicio local](https://supabase.com/docs/reference/cli/supabase-db-reset).

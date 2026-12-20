@@ -21,7 +21,7 @@ Con varias imágenes o en modo local, la acción de generación queda deshabilit
 
 ## Propuesta de migración futura
 
-**Estado: arquitectura aprobada, primer bloque de esquema implementado.** Los bloques SQL siguientes conservan la propuesta original de la fase 3 como referencia de diseño. La definición aplicada está en `20261220090000_inwu_project_persistence_schema.sql` y sus decisiones actualizadas en [DATABASE.md](DATABASE.md) y [ARCHITECTURE.md](ARCHITECTURE.md). Las RPC de persistencia, el almacenamiento remoto y la integración frontend se mantienen pendientes para los siguientes bloques.
+**Estado: esquema y RPC de borradores implementados.** Los bloques SQL siguientes conservan la propuesta original de la fase 3 como referencia de diseño. El esquema aplicado está en `20261220090000_inwu_project_persistence_schema.sql`, y las RPC de persistencia se describen en [DRAFT_RPC.md](DRAFT_RPC.md). Véase [DATABASE.md](DATABASE.md) y [ARCHITECTURE.md](ARCHITECTURE.md) para sus decisiones actualizadas. El almacenamiento remoto y la integración frontend se mantienen pendientes para los siguientes bloques.
 
 ### Modelo relacional
 
