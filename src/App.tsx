@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import {
-  ChevronRight, CircleHelp, FlaskConical, FolderKanban, FolderOpen, House, Layers3, Plus, ShieldCheck, UsersRound,
+  ChevronRight, CircleHelp, FlaskConical, FolderKanban, FolderOpen, House, Plus, ShieldCheck, UsersRound,
 } from 'lucide-react'
 import { api, describeError, isDemo } from './api'
 import type { Board, Project, Worker } from './contract'
 import { Analyze } from './Analyze'
 import { ErrorNotice, Loading } from './components'
 import { ProjectBoard } from './ProjectBoard'
+import { ProjectLibrary } from './ProjectLibrary'
 import { Team } from './Team'
 import { Home } from './Home'
 import { examples } from './examples'
@@ -54,12 +55,12 @@ export function App() {
   }, [reload])
 
   const projects = workspace?.projects ?? []
-  const project = route.view !== 'projects' ? undefined : route.projectId
+  const project = route.view === 'projects' && route.projectId
     ? projects.find(item => item.id === route.projectId)
-    : projects[0]
+    : undefined
   const missingProject = route.view === 'projects' && route.projectId && !project
   const sectionLabel = { home: 'Inicio', team: 'Equipo', analyze: 'Nuevo proyecto', projects: 'Proyectos' }[route.view]
-  const showNewProject = workspace && (route.view === 'team' || (route.view === 'projects' && projects.length > 0))
+  const showNewProject = workspace && (route.view === 'team' || (route.view === 'projects' && Boolean(route.projectId)))
   const example = route.view === 'analyze' ? examples.find(item => item.id === route.exampleId) : undefined
 
   function workerSaved(worker: Worker) {
@@ -80,16 +81,18 @@ export function App() {
     if (currentView === 'home' || currentView === 'analyze') window.location.hash = `/proyectos/${board.project.id}`
   }
 
+  const notice = error && <ErrorNotice retry={() => { setError(''); setReload(value => value + 1) }}>{error}</ErrorNotice>
+  if (route.view === 'home') return <Home notice={notice} ready={Boolean(workspace)} onCreated={projectCreated} />
+
   return (
     <div className="layout">
       <aside className="sidebar">
         <a className="brand" href="#/inicio" aria-label="InWU, inicio">
-          <span className="brand-mark"><Layers3 size={21} strokeWidth={2.15} aria-hidden="true" /></span>
-          <span><strong>InWU</strong><small>Espacio de trabajo</small></span>
+          <span><strong>InWU<span aria-hidden="true">.</span></strong><small>Espacio de trabajo</small></span>
         </a>
 
         <nav className="workspace-nav" aria-label="Espacio de trabajo">
-          <a className={`nav-link${route.view === 'home' ? ' nav-active' : ''}`} href="#/inicio" aria-current={route.view === 'home' ? 'page' : undefined}>
+          <a className="nav-link" href="#/inicio">
             <House size={18} aria-hidden="true" /> Inicio
           </a>
           <a className={`nav-link${route.view === 'projects' ? ' nav-active' : ''}`} href="#/proyectos" aria-current={route.view === 'projects' && !route.projectId ? 'page' : undefined}>
@@ -129,19 +132,19 @@ export function App() {
         </header>
 
         <main id="contenido">
-          {error && <div className="page"><ErrorNotice retry={() => { setError(''); setReload(value => value + 1) }}>{error}</ErrorNotice></div>}
-          {!error && !workspace && route.view !== 'home' && <div className="page"><Loading>{isDemo ? 'Cargando datos locales…' : 'Conectando con Supabase…'}</Loading></div>}
-          {route.view === 'home' && <Home ready={Boolean(workspace)} onCreated={projectCreated} />}
+          {error && <div className="page">{notice}</div>}
+          {!error && !workspace && <div className="page"><Loading>{isDemo ? 'Cargando datos locales…' : 'Conectando con Supabase…'}</Loading></div>}
           {workspace && route.view === 'team' && <Team workers={workspace.workers} onSaved={workerSaved} onRemoved={workerRemoved} />}
           {workspace && route.view === 'analyze' && <Analyze key={example?.id ?? 'upload'} example={example} onCreated={projectCreated} />}
           {workspace && project && <ProjectBoard key={project.id} project={project} workers={workspace.workers} board={freshBoard?.project.id === project.id ? freshBoard : undefined} />}
-          {workspace && route.view === 'projects' && !project && <div className="page">
+          {workspace && route.view === 'projects' && !route.projectId && <ProjectLibrary projects={projects} />}
+          {workspace && missingProject && <div className="page">
             <header className="project-heading"><span className="page-icon"><FolderKanban size={26} /></span><div><h1>Proyectos</h1></div></header>
             <section className="panel empty-projects">
-              {missingProject ? <CircleHelp size={27} /> : <FolderOpen size={27} />}
-              <h2>{missingProject ? 'Proyecto no disponible' : 'Crea tu primer proyecto'}</h2>
-              <p>{missingProject ? 'Selecciona un proyecto de tu espacio de trabajo.' : 'Sube una captura de interfaz para generar el primer tablero de tareas.'}</p>
-              {missingProject && projects.length ? <a className="button" href="#/proyectos">Ver mis proyectos</a> : <a className="button button-primary" href="#/analizar"><Plus size={17} /> Nuevo proyecto</a>}
+              <CircleHelp size={27} />
+              <h2>Proyecto no disponible</h2>
+              <p>Selecciona un proyecto de tu espacio de trabajo.</p>
+              <a className="button" href="#/proyectos">Ver mis proyectos</a>
             </section>
           </div>}
         </main>

@@ -1,17 +1,17 @@
-import { ArrowRight, ImagePlus, LoaderCircle, Play } from 'lucide-react'
-import { useRef, useState } from 'react'
-import { api, describeError, isDemo } from './api'
-import { ErrorNotice } from './components'
+﻿import type { ReactNode } from 'react'
+import { useState } from 'react'
+import { ArrowRight, LoaderCircle, Play } from 'lucide-react'
+import { api, describeError } from './api'
 import type { Board } from './contract'
-import { examples } from './examples'
+import { ErrorNotice } from './components'
+import { ProcessDiagram } from './ProcessDiagram'
 
-export function Home({ ready, onCreated }: { ready: boolean; onCreated: (board: Board) => void }) {
-  const gallery = useRef<HTMLHeadingElement>(null)
+export function Home({ notice, ready, onCreated }: { notice?: ReactNode; ready: boolean; onCreated: (board: Board) => void }) {
   const [opening, setOpening] = useState(false)
   const [error, setError] = useState('')
 
   async function openDemo() {
-    if (opening) return
+    if (!ready || opening) return
     setOpening(true)
     setError('')
     try {
@@ -24,44 +24,36 @@ export function Home({ ready, onCreated }: { ready: boolean; onCreated: (board: 
   }
 
   return (
-    <div className="page home-page">
-      <section className="home-intro" aria-labelledby="home-title">
-        <div>
-          <h1 id="home-title">Una imagen. Todo un plan de desarrollo.</h1>
-          <p>InWU convierte una interfaz en tareas, asigna responsables según sus habilidades y desbloquea cada tarea cuando se completan sus dependencias.</p>
-          <div className="home-actions">
-            <a className="button button-primary" href="#/analizar"><ImagePlus size={17} aria-hidden="true" /> Cargar una imagen</a>
-            <button className="button" type="button" onClick={() => gallery.current?.focus()}>Usar un diseño de ejemplo <ArrowRight size={16} aria-hidden="true" /></button>
+    <div className="landing">
+      <header className="landing-header">
+        <a className="landing-logo" href="#/inicio" aria-label="InWU, inicio">InWU<span aria-hidden="true">.</span></a>
+        <nav className="landing-nav" aria-label="Navegación principal">
+          <a href="#/inicio" aria-current="page">Inicio</a>
+          <a href="#/proyectos">Proyectos</a>
+        </nav>
+      </header>
+      <main className="landing-main" id="contenido">
+        {notice}
+        <section className="landing-hero" aria-labelledby="home-title">
+          <div className="landing-copy">
+            <h1 id="home-title">
+              <span className="headline-line">Las grandes ideas</span>{' '}
+              <span className="headline-line">no se construyen</span>{' '}
+              <span className="headline-line landing-emphasis">solas</span>
+            </h1>
+            <p>Transforma tus diseños en planes de desarrollo y conecta cada tarea con la persona adecuada.</p>
+            <div className="landing-actions">
+              <a className="landing-cta" href="#/analizar">Crear proyecto <ArrowRight size={22} aria-hidden="true" /></a>
+              <button type="button" className="landing-demo" disabled={!ready || opening} onClick={() => void openDemo()}>
+                {opening ? <LoaderCircle size={18} className="spin" aria-hidden="true" /> : <Play size={18} aria-hidden="true" />}
+                {opening ? 'Abriendo demo…' : 'Ver demo'}
+              </button>
+            </div>
+            {error && <ErrorNotice>{error}</ErrorNotice>}
           </div>
-        </div>
-        <aside className="instant-demo" aria-labelledby="instant-title">
-          <div>
-            <h2 id="instant-title">Demo instantánea</h2>
-            <p>Explora un Kanban con tareas, responsables y bloqueos a partir de un análisis de ejemplo ya preparado.</p>
-          </div>
-          <button className="button" type="button" disabled={!ready || opening} onClick={() => void openDemo()}>
-            {opening ? <LoaderCircle className="spin" size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
-            {opening ? 'Abriendo tablero…' : 'Abrir tablero de ejemplo'}
-          </button>
-          {error && <ErrorNotice>{error}</ErrorNotice>}
-        </aside>
-      </section>
-      <section className="examples-section" aria-labelledby="examples-title">
-        <div className="examples-heading">
-          <h2 ref={gallery} id="examples-title" tabIndex={-1}>Diseños de ejemplo</h2>
-          <p>{isDemo ? 'Elige una captura para probar el flujo local.' : 'Elige una captura y analízala con Gemini.'}</p>
-        </div>
-        <ul className="example-grid">
-          {examples.map(example => (
-            <li key={example.id}>
-              <a className="example-card" href={`#/analizar/${example.id}`}>
-                <img src={example.image} alt={example.alt} width={900} height={560} />
-                <div><h3>{example.title}</h3><ArrowRight size={18} aria-hidden="true" /></div>
-              </a>
-            </li>
-          ))}
-        </ul>
-      </section>
+          <ProcessDiagram />
+        </section>
+      </main>
     </div>
   )
 }

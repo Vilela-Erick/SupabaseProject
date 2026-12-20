@@ -7,6 +7,7 @@ import { api, describeError, errorCode, isDemo } from './api'
 import { availableTransitions } from './contract'
 import type { Board, BoardTask, Project, TaskStatus, Worker } from './contract'
 import { Avatar, ErrorNotice, Loading, SkillBadge } from './components'
+import { getBoardMetrics } from './boardMetrics'
 
 const columns = [
   { status: 'todo', title: 'Por hacer', icon: Circle },
@@ -123,10 +124,7 @@ export function ProjectBoard({ project, workers, board: initialBoard }: { projec
   const tasks = board?.tasks ?? []
   const taskById = new Map(tasks.map(task => [task.id, task]))
   const workerById = new Map(workers.map(worker => [worker.id, worker]))
-  const completed = tasks.filter(task => task.status === 'done').length
-  const inProgress = tasks.filter(task => task.status === 'in_progress').length
-  const blocked = tasks.filter(task => task.is_blocked).length
-  const progress = tasks.length ? Math.round(completed / tasks.length * 100) : 0
+  const { completed, inProgress, blocked, progress } = getBoardMetrics(tasks)
 
   return (
     <div className="page dashboard-page">

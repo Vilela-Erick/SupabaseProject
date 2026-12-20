@@ -1,0 +1,125 @@
+﻿.library-page {
+  max-width: 1500px;
+  padding-block: clamp(var(--space-5), 5vw, var(--space-8));
+}
+
+.library-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+  margin-bottom: var(--space-7);
+}
+
+.library-heading h1 {
+  font-size: clamp(40px, 5vw, 72px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -.065em;
+}
+
+.library-heading h1 span { color: var(--accent); }
+.library-heading p { color: var(--muted); margin-top: var(--space-3); font-size: 16px; line-height: 1.5; }
+.library-create { min-height: 48px; padding-inline: var(--space-5); font-size: 15px; }
+
+.library-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.library-search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: min(100%, 380px);
+  padding-inline: var(--space-3);
+  background: var(--panel);
+  border: 1px solid var(--color-secondary);
+  border-radius: var(--radius);
+  color: var(--muted);
+}
+
+.library-search:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.library-search input { width: 100%; min-width: 0; min-height: 45px; padding-block: var(--space-2); background: transparent; color: var(--ink); border: 0; font-size: 14px; outline: 0; }
+.library-search input::placeholder { color: var(--muted); }
+.library-search input::-webkit-search-cancel-button { display: none; }
+.library-search button { width: 32px; height: 32px; display: grid; place-items: center; padding: 0; background: transparent; border: 0; color: var(--muted); flex-shrink: 0; }
+.library-search button:hover { color: var(--accent); }
+.library-count { font-family: var(--font-technical); font-size: 12px; color: var(--muted); }
+
+.library-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+  gap: var(--space-5);
+  align-items: stretch;
+}
+
+.library-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: var(--radius);
+  overflow: hidden;
+  transition: border-color .2s;
+}
+
+.library-card:hover, .library-card:focus-within { border-color: var(--color-secondary); }
+.library-preview { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; background: var(--background); border-bottom: 1px solid var(--line); overflow: hidden; }
+.library-preview img { width: 100%; height: 100%; position: absolute; inset: 0; object-fit: contain; }
+.library-preview-empty { display: grid; justify-items: center; gap: var(--space-3); color: var(--muted); }
+.library-preview-empty svg { color: var(--color-secondary); }
+.library-preview-empty span { font-size: 12px; }
+.library-example-label { position: absolute; left: var(--space-3); top: var(--space-3); padding: var(--space-1) var(--space-2); color: var(--accent); background: var(--background); border: 1px solid var(--accent); border-radius: var(--radius); font: 11px var(--font-technical); }
+
+.library-card-body { flex: 1; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5); min-width: 0; }
+.library-card-body h2 { min-height: 1.25em; font-size: clamp(20px, 2vw, 26px); line-height: 1.2; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.library-card-metrics { display: flex; flex-wrap: wrap; gap: var(--space-4); color: var(--muted); font-size: 13px; }
+.library-card-metrics span { display: inline-flex; align-items: center; gap: var(--space-1); }
+.library-card-metrics strong { color: var(--ink); font-weight: 600; }
+.library-card-progress { display: grid; gap: var(--space-2); color: var(--muted); font-size: 13px; }
+.library-card-progress > div { display: flex; justify-content: space-between; align-items: center; }
+.library-card-progress strong { color: var(--accent); font: 600 16px var(--font-display); }
+.library-card-progress small { font-size: 12px; }
+.library-card-progress progress { appearance: none; height: 6px; width: 100%; border: 0; border-radius: var(--radius); background: var(--color-surface); color: var(--accent); }
+.library-card-progress progress::-webkit-progress-bar { background: var(--color-surface); border-radius: var(--radius); }
+.library-card-progress progress::-webkit-progress-value { background: var(--accent); border-radius: var(--radius); }
+.library-card-progress progress::-moz-progress-bar { background: var(--accent); border-radius: var(--radius); }
+.library-card-link { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); margin-top: auto; padding-top: var(--space-4); min-height: 44px; border-top: 1px solid var(--line); color: var(--accent); font-size: 14px; font-weight: 600; }
+.library-card-link:hover { color: var(--accent-hover); }
+
+.library-empty {
+  min-height: 370px;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-7) var(--space-5);
+  text-align: center;
+  border: 1px dashed var(--color-secondary);
+  border-radius: var(--radius);
+  --grid-stroke: color-mix(in srgb, var(--color-surface) 22%, transparent);
+  background-image: linear-gradient(to right, var(--grid-stroke) 1px, transparent 1px), linear-gradient(to bottom, var(--grid-stroke) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+.library-empty-icon { display: grid; place-items: center; width: 86px; height: 86px; margin-bottom: var(--space-3); border: 1px solid var(--color-secondary); background: var(--panel); color: var(--accent); }
+.library-empty h2 { font-size: clamp(23px, 3vw, 34px); line-height: 1.2; letter-spacing: -.035em; }
+.library-empty p { color: var(--muted); max-width: 42ch; line-height: 1.5; font-size: 15px; }
+.library-empty .button { margin-top: var(--space-3); min-height: 44px; }
+
+@media (prefers-reduced-motion: reduce) { .library-card { transition: none; } }
+@media (max-width: 680px) {
+  .library-heading { margin-bottom: var(--space-5); align-items: flex-start; }
+  .library-grid { gap: var(--space-4); }
+  .library-card-body { padding: var(--space-4); }
+  .library-empty { min-height: 320px; }
+}

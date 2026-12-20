@@ -6,6 +6,8 @@ import { imageTypes, validateImage } from './contract'
 import type { Board } from './contract'
 import { ErrorNotice } from './components'
 import type { InterfaceExample } from './examples'
+import { ProjectExamples } from './ProjectExamples'
+import { saveProjectPreview } from './projectPreviews'
 
 export function Analyze({ example, onCreated }: { example?: InterfaceExample; onCreated: (board: Board) => void }) {
   const [image, setImage] = useState<File | null>(null)
@@ -59,12 +61,16 @@ export function Analyze({ example, onCreated }: { example?: InterfaceExample; on
     if (busy || (!image && !selectedExample)) return
     if (isDemo) return createProject(() => api.createExampleProject(), 'example')
     return createProject(async () => {
-      if (image) return api.analyze(image)
-      if (!selectedExample) throw new Error('Selecciona una imagen para analizar.')
-      const response = await fetch(selectedExample.image)
-      if (!response.ok) throw new Error('No se pudo cargar la captura de ejemplo. Inténtalo de nuevo.')
-      const file = new File([await response.blob()], `${selectedExample.id}.png`, { type: 'image/png' })
-      return api.analyze(file)
+      let file = image
+      if (!file) {
+        if (!selectedExample) throw new Error('Selecciona una imagen para analizar.')
+        const response = await fetch(selectedExample.image)
+        if (!response.ok) throw new Error('No se pudo cargar la captura de ejemplo. Inténtalo de nuevo.')
+        file = new File([await response.blob()], `${selectedExample.id}.png`, { type: 'image/png' })
+      }
+      const board = await api.analyze(file)
+      await saveProjectPreview(board.project.id, file)
+      return board
     }, 'analyze')
   }
 
@@ -109,7 +115,7 @@ export function Analyze({ example, onCreated }: { example?: InterfaceExample; on
               <span className="upload-icon"><UploadCloud size={24} aria-hidden="true" /></span>
               <strong>Arrastra una imagen aquí</strong>
               <p>PNG, JPEG o WebP de hasta 5 MiB</p>
-              <button type="button" className="button" onClick={() => input.current?.click()}>Seleccionar imagen</button>
+              <button type="button" className="button" disabled={busy} onClick={() => input.current?.click()}>Seleccionar imagen</button>
             </>
           )}
         </div>
@@ -127,6 +133,7 @@ export function Analyze({ example, onCreated }: { example?: InterfaceExample; on
           </button>
         </div>
       </form>
+      {!imageName && <ProjectExamples opening={busy} onOpen={() => void createProject(() => api.createExampleProject(), 'example')} />}
     </div>
   )
 }
