@@ -8,6 +8,7 @@ import { Analyze } from './Analyze'
 import { ErrorNotice, Loading } from './components'
 import { ProjectBoard } from './ProjectBoard'
 import { ProjectLibrary } from './ProjectLibrary'
+import { ProjectWizard } from './ProjectWizard'
 import { Team } from './Team'
 import { Home } from './Home'
 import { examples } from './examples'
@@ -135,7 +136,8 @@ export function App() {
           {error && <div className="page">{notice}</div>}
           {!error && !workspace && <div className="page"><Loading>{isDemo ? 'Cargando datos locales…' : 'Conectando con Supabase…'}</Loading></div>}
           {workspace && route.view === 'team' && <Team workers={workspace.workers} onSaved={workerSaved} onRemoved={workerRemoved} />}
-          {workspace && route.view === 'analyze' && <Analyze key={example?.id ?? 'upload'} example={example} onCreated={projectCreated} />}
+          {workspace && route.view === 'analyze' && !route.exampleId && <ProjectWizard workers={workspace.workers} onCreated={projectCreated} />}
+          {workspace && route.view === 'analyze' && route.exampleId && <Analyze key={example?.id ?? 'upload'} example={example} onCreated={projectCreated} />}
           {workspace && project && <ProjectBoard key={project.id} project={project} workers={workspace.workers} board={freshBoard?.project.id === project.id ? freshBoard : undefined} />}
           {workspace && route.view === 'projects' && !route.projectId && <ProjectLibrary projects={projects} />}
           {workspace && missingProject && <div className="page">

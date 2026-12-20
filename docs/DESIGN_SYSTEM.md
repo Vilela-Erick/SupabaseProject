@@ -51,3 +51,7 @@ La vista previa de un tablero de ejemplo se obtiene de su captura original. Los 
 ## Integración
 
 El botón principal abre `#/analizar`. El acceso «Ver demo» abre el tablero de ejemplo existente. La ruta `#/proyectos` presenta la biblioteca, y `#/proyectos/:id` permite acceder al Kanban correspondiente. La demo y las capturas de ejemplo siguen accesibles desde «Nuevo proyecto». La biblioteca y el layout administrativo utilizan los tokens cromáticos y tipográficos comunes.
+
+## Asistente de creación
+
+`#/analizar` presenta un asistente compacto con cuatro pasos numerados en IBM Plex Mono. La etapa activa utiliza el borde verde ácido, las etapas visitadas permiten regresar y los pasos pendientes mantienen la jerarquía visual secundaria. Las áreas de edición usan superficies comunes, controles nativos, etiquetas visibles, validaciones y miniaturas. En pantallas pequeñas el indicador conserva sus cuatro columnas y los campos se apilan. La revisión reúne el resumen y los accesos de edición; el análisis rápido conserva el recorrido anterior. Véase [Creación de proyectos](PROJECT_CREATION.md) para las limitaciones y la propuesta de persistencia.

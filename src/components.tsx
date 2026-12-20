@@ -17,7 +17,7 @@ export function ErrorNotice({ children, retry }: { children: ReactNode; retry?: 
   return (
     <div className="error-notice" role="alert">
       <AlertCircle size={17} />
-      <span>{children}</span>
+      <div>{children}</div>
       {retry && <button type="button" className="button button-small" onClick={retry}>Reintentar</button>}
     </div>
   )

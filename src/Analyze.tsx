@@ -7,7 +7,7 @@ import type { Board } from './contract'
 import { ErrorNotice } from './components'
 import type { InterfaceExample } from './examples'
 import { ProjectExamples } from './ProjectExamples'
-import { saveProjectPreview } from './projectPreviews'
+import { analyzeProjectImage } from './analyzeProject'
 
 export function Analyze({ example, onCreated }: { example?: InterfaceExample; onCreated: (board: Board) => void }) {
   const [image, setImage] = useState<File | null>(null)
@@ -68,9 +68,7 @@ export function Analyze({ example, onCreated }: { example?: InterfaceExample; on
         if (!response.ok) throw new Error('No se pudo cargar la captura de ejemplo. Inténtalo de nuevo.')
         file = new File([await response.blob()], `${selectedExample.id}.png`, { type: 'image/png' })
       }
-      const board = await api.analyze(file)
-      await saveProjectPreview(board.project.id, file)
-      return board
+      return analyzeProjectImage(file)
     }, 'analyze')
   }
 
@@ -78,7 +76,7 @@ export function Analyze({ example, onCreated }: { example?: InterfaceExample; on
     <div className="page analyze-page">
       <header className="project-heading">
         <span className="page-icon" aria-hidden="true"><ImagePlus size={26} strokeWidth={1.8} /></span>
-        <div><h1>Nuevo proyecto</h1><p>Sube una captura de interfaz para generar un tablero con tareas, dependencias y responsables.</p></div>
+        <div><h1>Analizar una imagen</h1><p>Sube una captura de interfaz para generar un tablero con tareas, dependencias y responsables.</p></div>
       </header>
       <form className="panel analyze-form" onSubmit={submit} aria-labelledby="upload-title">
         <div className="panel-heading"><h2 id="upload-title">Imagen de la interfaz</h2></div>
@@ -126,7 +124,7 @@ export function Analyze({ example, onCreated }: { example?: InterfaceExample; on
         </button>}
         {busy && <p className="analysis-note" role="status">{operation === 'example' ? 'Abriendo el tablero de ejemplo…' : 'Gemini está analizando la imagen y generando el plan…'}</p>}
         <div className="form-actions">
-          <a className="button button-ghost" href="#/inicio"><ArrowLeft size={16} /> Volver al inicio</a>
+          <a className="button button-ghost" href="#/analizar"><ArrowLeft size={16} /> Volver al asistente</a>
           <button type="submit" className="button button-primary" disabled={!imageName || busy}>
             {operation === 'analyze' ? 'Generando…' : isDemo ? 'Abrir tablero de ejemplo' : 'Analizar con Gemini'}
             {operation === 'analyze' ? <LoaderCircle className="spin" size={17} /> : <ArrowRight size={17} />}

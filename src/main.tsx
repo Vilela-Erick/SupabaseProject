@@ -9,5 +9,6 @@ import { App } from './App'
 import './styles.css'
 import './landing.css'
 import './library.css'
+import './wizard.css'
 
 createRoot(document.getElementById('root')!).render(<App />)
