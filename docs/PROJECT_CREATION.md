@@ -21,7 +21,7 @@ Con varias imágenes o en modo local, la acción de generación queda deshabilit
 
 ## Propuesta de migración futura
 
-**Estado: propuesta para revisión.** Los bloques SQL de este documento describen una posible implementación; se mantienen fuera de `supabase/migrations/`. La migración, las funciones, el almacenamiento remoto y las nuevas políticas se desarrollarán y probarán cuando se acuerde el contrato de persistencia.
+**Estado: arquitectura aprobada, primer bloque de esquema implementado.** Los bloques SQL siguientes conservan la propuesta original de la fase 3 como referencia de diseño. La definición aplicada está en `20261220090000_inwu_project_persistence_schema.sql` y sus decisiones actualizadas en [DATABASE.md](DATABASE.md) y [ARCHITECTURE.md](ARCHITECTURE.md). Las RPC de persistencia, el almacenamiento remoto y la integración frontend se mantienen pendientes para los siguientes bloques.
 
 ### Modelo relacional
 
