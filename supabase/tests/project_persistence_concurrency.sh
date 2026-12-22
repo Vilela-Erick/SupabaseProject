@@ -28,6 +28,8 @@ SQL
 
 cleanup() {
   # Test metadata only: this script never uploads files to Storage.
+  # On an early assertion failure, let both fixture transactions finish first.
+  wait || true
   local_psql <<'SQL'
 begin;
 delete from public.project_designs where project_id = '32000000-0000-4000-8000-000000000001';

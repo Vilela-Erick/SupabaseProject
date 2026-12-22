@@ -9,3 +9,6 @@ verify_jwt = false
 
 [functions.project-designs]
 verify_jwt = false
+
+[functions.plan-project]
+verify_jwt = false

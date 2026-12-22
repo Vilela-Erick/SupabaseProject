@@ -1,5 +1,5 @@
 param(
-  [ValidateSet('project_draft_api.test.mjs', 'project_design_api.test.mjs')]
+  [ValidateSet('project_draft_api.test.mjs', 'project_design_api.test.mjs', 'project_planning_api.test.mjs')]
   [string]$TestFile = 'project_draft_api.test.mjs'
 )
 # Run the real Auth/PostgREST integration test from Windows against Ubuntu WSL.
@@ -36,7 +36,7 @@ try {
   $env:INWU_LOCAL_TEST_URL = $localValues['API_URL']
   $env:INWU_LOCAL_TEST_PUBLISHABLE_KEY = $publicKey
   $env:INWU_LOCAL_TEST_SERVICE_KEY = $serviceKey
-  node --test (Join-Path $PSScriptRoot $TestFile)
+  node --experimental-transform-types --test (Join-Path $PSScriptRoot $TestFile)
   $testExit = $LASTEXITCODE
 } finally {
   Remove-Item Env:INWU_LOCAL_TEST_URL, Env:INWU_LOCAL_TEST_PUBLISHABLE_KEY,
