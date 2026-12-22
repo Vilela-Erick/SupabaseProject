@@ -369,12 +369,10 @@ export function createWizardDraftSession(options: {
       const failure = toPersistenceError(error)
       try {
         syncDesignSnapshot(await options.transport.get({ p_project_id: id }))
-      } catch (refreshError) {
+      } catch {
         // A committed plan can no longer be read as a draft. Retry generation
         // with the same project to recover the already committed board.
-        if (!hasConflict() && toPersistenceError(refreshError).kind !== 'not_found') {
-          change({ planning: true })
-        }
+        if (!hasConflict()) change({ planning: true })
       }
       if (!hasConflict()) change({ error: failure, status: 'error' })
       return undefined
@@ -398,7 +396,7 @@ export function createWizardDraftSession(options: {
       saved = fingerprint(restoreDraft(response), fromBackendStep(response.project.wizard_step))
       change({
         reference: { id: response.project.id, revision: response.project.revision },
-        designRows: response.designs, storageSyncRequired: false,
+        designRows: response.designs, storageSyncRequired: false, planning: false,
         status: 'dirty', error: null,
       })
       return true

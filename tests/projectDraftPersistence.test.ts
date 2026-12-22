@@ -71,6 +71,28 @@ test('explicit conflict recovery preserves local fields and uses latest revision
   assert.equal(api.stored?.project.title, 'Mi versión')
 })
 
+test('a lost plan confirmation freezes edits until the same project is recovered', async () => {
+  const api = setup(), session = api.session()
+  session.edit(current => ({ ...current, ...info, members: team }))
+  await session.goTo(1)
+  await api.confirmDesign(session)
+  await session.goTo(2)
+  await session.goTo(3)
+  const initialRevision = session.getSnapshot().reference!.revision
+  api.transport.get = async () => { throw new PersistenceError('not_found', 'Plan terminado', 'IW404') }
+  assert.equal(await session.generate(async () => { throw networkError() }), undefined)
+  assert.equal(session.getSnapshot().planning, true)
+  session.edit(current => ({ ...current, name: 'Cambio tardío' }))
+  assert.equal(session.getSnapshot().draft.name, info.name)
+  assert.equal(await session.save(), false)
+  const board = await session.generate(async (id, revision) => {
+    assert.equal(id, projectId)
+    assert.equal(revision, initialRevision)
+    return { project: { ...api.stored!.project, planning_state: 'planned' }, tasks: [] }
+  })
+  assert.equal(board?.project.planning_state, 'planned')
+})
+
 function response(args: CreateDraftArgs | UpdateDraftArgs, revision: number): DraftResponse {
   return {
     project: {

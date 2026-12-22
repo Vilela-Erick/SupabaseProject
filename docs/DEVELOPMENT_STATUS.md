@@ -15,7 +15,7 @@ Rama `feat/project-persistence`. Storage del asistente registrado en `ebad658` y
 
 | Validación local | Resultado |
 | --- | --- |
-| Frontend | 62/62. |
+| Frontend | 63/63. |
 | Regresión de análisis y contratos de planificación | 21/21 (19 anteriores y 2 nuevas). |
 | SQL | 5/5 suites, incluyendo rollback, lease obsoleto, recuperación y asignación. |
 | Concurrencia | 2/2 escenarios PostgreSQL; la integración HTTP también verifica generación simultánea. |
