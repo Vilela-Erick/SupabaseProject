@@ -108,4 +108,24 @@ La validación permitió registrar el bloque 4.4 en un commit independiente. Los
 2. Evaluar un mecanismo administrativo de reconciliación de sesiones perdidas y objetos tardíos. Actualmente se reconcilia manualmente.
 3. Preparar la transición de planificación en una fase posterior.
 
-La entrega actual conserva el análisis rápido, la demo, el Kanban y las migraciones anteriores. El bloque 4.4 queda cerrado; la fase 4.5 permanece pendiente de inicio.
+La entrega actual conserva el análisis rápido, la demo, el Kanban y las migraciones anteriores. El bloque 4.4 queda cerrado en el commit `fbf65b2`; la integración visual de la fase 4.5 continúa pendiente.
+
+## Bloque 4.5.1 · Servicios TypeScript
+
+Implementado en `feat/project-persistence` a partir del commit `fbf65b2`, aprobado y registrado en commit independiente, tras repetir las pruebas del frontend, análisis y compilación.
+
+- Cliente Supabase compartido con la API anterior. Servicios reutilizables de RPC de borradores y de Storage privado mediante Edge Functions, con sesión existente.
+- Contratos tipados, revisión segura, identificadores del consumidor, SHA-256 mediante Web Crypto, errores normalizados y respuesta discriminada de descarte pendiente (HTTP 202).
+- La interfaz y el asistente conservan su flujo actual. El autosave y los hooks de persistencia corresponden a bloques posteriores.
+
+| Comprobación | Resultado |
+| --- | --- |
+| Pruebas automatizadas nuevas de servicios | 15/15 aprobadas |
+| Pruebas anteriores del asistente y análisis | 9/9 y 19/19 aprobadas |
+| Migraciones locales | 9/9 aplicadas |
+| SQL y concurrencia | 4/4 suites y 2/2 escenarios aprobados |
+| Integración HTTP anterior | 2/2 suites aprobadas |
+| Prueba puntual real con los servicios nuevos | Aprobada, con creación, recuperación, actualización, almacenamiento y descarte |
+| TypeScript y compilación Vite | Aprobados |
+
+Código completo, operaciones, decisiones y limitaciones en [PROJECT_PERSISTENCE_SERVICES_REVIEW.md](PROJECT_PERSISTENCE_SERVICES_REVIEW.md). La integración visual del asistente y la gestión de conflictos, revisiones y recuperación por el consumidor corresponden a los siguientes bloques.
