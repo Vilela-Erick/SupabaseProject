@@ -1,6 +1,6 @@
 # Estado de desarrollo de InWU 2.0
 
-**Actualizado:** 21 de diciembre de 2026.
+**Actualizado:** 22 de diciembre de 2026.
 
 ## Punto de partida
 
@@ -112,7 +112,7 @@ La entrega actual conserva el análisis rápido, la demo, el Kanban y las migrac
 
 ## Bloque 4.5.1 · Servicios TypeScript
 
-Implementado en `feat/project-persistence` a partir del commit `fbf65b2`, aprobado y registrado en commit independiente, tras repetir las pruebas del frontend, análisis y compilación.
+Implementado en `feat/project-persistence` a partir del commit `fbf65b2`, aprobado y registrado en el commit `6739600`, tras repetir las pruebas del frontend, análisis y compilación.
 
 - Cliente Supabase compartido con la API anterior. Servicios reutilizables de RPC de borradores y de Storage privado mediante Edge Functions, con sesión existente.
 - Contratos tipados, revisión segura, identificadores del consumidor, SHA-256 mediante Web Crypto, errores normalizados y respuesta discriminada de descarte pendiente (HTTP 202).
@@ -129,3 +129,27 @@ Implementado en `feat/project-persistence` a partir del commit `fbf65b2`, aproba
 | TypeScript y compilación Vite | Aprobados |
 
 Código completo, operaciones, decisiones y limitaciones en [PROJECT_PERSISTENCE_SERVICES_REVIEW.md](PROJECT_PERSISTENCE_SERVICES_REVIEW.md). La integración visual del asistente y la gestión de conflictos, revisiones y recuperación por el consumidor corresponden a los siguientes bloques.
+
+## Bloque 4.5.2 · Persistencia del asistente
+
+Implementado sobre `6739600`, aprobado y registrado después de comprobar el asistente manualmente con Supabase local.
+
+- `projectDraftPersistence.ts` controla la sesión del borrador, los pasos 0–3/1–4, las revisiones, los estados y el bloqueo de escrituras simultáneas. `useProjectDraft.ts` lo integra con React.
+- El avance y Guardar borrador validan y guardan la información, tecnologías, integrantes y paso. El retroceso conserva el formulario y guarda el paso si es válido; los datos incompletos o un error conservan la posición local como cambio sin guardar.
+- Antes de crear se conserva el UUID en `#/analizar/solicitud/<uuid>`. La creación confirmada sustituye esa ruta por `#/analizar/borrador/<id>`. Una solicitud con respuesta perdida puede recuperarse mediante lectura RLS; los reintentos reutilizan la misma clave.
+- Una recarga recupera el borrador completo y la revisión vigente. Un conflicto conserva los cambios locales y bloquea guardados hasta que el usuario decida cargar la versión guardada. Los diseños seleccionados son archivos locales y se pierden al recargar.
+- La biblioteca y el sidebar siguen mostrando solo planes existentes; la entrada de borradores corresponde al bloque 4.5.5. El análisis rápido sigue disponible en `#/analizar/imagen`. La planificación desde el borrador y Storage visual quedan pendientes.
+
+| Comprobación | Resultado |
+| --- | --- |
+| Pruebas frontend | 41/41 aprobadas (17 nuevas de este bloque). |
+| Regresión del análisis | 19/19 aprobadas. |
+| SQL y concurrencia de persistencia | 4/4 suites y 2/2 escenarios aprobados. |
+| Integración HTTP de borradores y Storage | 2/2 suites aprobadas. |
+| TypeScript de aplicación y suites | Aprobado. |
+| Build de producción | Aprobado. |
+| Prueba real del asistente en Chrome con Supabase local | Aprobada: doble clic, creación única, guardados hasta rev. 6, recarga real en Equipo, recuperación por UUID de solicitud, datos y paso restaurados, archivos locales sin persistir y limpieza de los fixtures. |
+
+### Verificación manual
+
+Con Supabase local y las variables públicas configuradas según [LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.md), ejecuta `npm.cmd run dev`. Abre `#/analizar`, introduce un nombre y tecnologías, pulsa Continuar, selecciona una imagen local, completa Equipo y guarda. Recarga el navegador en la ruta de borrador y comprueba el paso, la revisión y los datos recuperados. Guarda la URL para reabrirlo desde la misma sesión. Los archivos locales requieren seleccionarse de nuevo. El bloque 4.5.3 integrará Storage con las vistas.

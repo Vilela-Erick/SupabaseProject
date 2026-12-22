@@ -95,7 +95,7 @@ function createRemoteApi(): InwuApi {
     },
 
     async listProjects() {
-      const { data, error } = await supabase().from('projects').select()
+      const { data, error } = await supabase().from('projects').select().eq('planning_state', 'planned')
         .order('created_at', { ascending: false }).order('id')
       if (error) throw error
       return data

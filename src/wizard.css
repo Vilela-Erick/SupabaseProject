@@ -126,3 +126,18 @@
   .wizard-member-row .wizard-remove-member { grid-column: auto; }
   .wizard-footer > .button { padding-inline: var(--space-3); font-size: 12px; }
 }
+
+/* Draft status is deliberately compact; the four-step layout stays unchanged. */
+.wizard-step-content { border: 0; padding: 0; margin: 0; min-width: 0; }
+.wizard-persistence {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  gap: var(--space-2); padding-bottom: var(--space-3); border-bottom: 1px solid var(--line);
+}
+.wizard-save-status { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); font-size: 13px; color: var(--muted); }
+.wizard-save-status small { font-family: var(--font-technical); font-size: 11px; color: var(--muted); }
+.wizard-save-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--color-secondary); flex: 0 0 7px; }
+.wizard-save-saved { color: var(--accent); }
+.wizard-save-saved .wizard-save-dot, .wizard-save-saving .wizard-save-dot { background: var(--accent); }
+.wizard-save-error, .wizard-save-conflict { color: var(--color-text); }
+.wizard-save-conflict .wizard-save-dot, .wizard-save-error .wizard-save-dot { border: 1px solid var(--accent); background: transparent; }
+.wizard-conflict-actions { display: grid; justify-items: start; gap: var(--space-2); margin-top: var(--space-2); }

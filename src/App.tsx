@@ -9,23 +9,30 @@ import { ErrorNotice, Loading } from './components'
 import { ProjectBoard } from './ProjectBoard'
 import { ProjectLibrary } from './ProjectLibrary'
 import { ProjectWizard } from './ProjectWizard'
+import type { DraftLocation } from './projectDraftPersistence'
 import { Team } from './Team'
 import { Home } from './Home'
 import { examples } from './examples'
 
-type Route = { view: 'projects'; projectId?: string } | { view: 'analyze'; exampleId?: string } | { view: 'home' | 'team' }
+type Route = { view: 'projects'; projectId?: string } | { view: 'analyze'; exampleId?: string; draftLocation?: DraftLocation } | { view: 'home' | 'team' }
 type Workspace = { workers: Worker[]; projects: Project[] }
 
 function getRoute(): Route {
-  const [, section, id] = window.location.hash.split('/')
+  const [, section, id, draftId] = window.location.hash.split('/')
   if (section === 'equipo') return { view: 'team' }
-  if (section === 'analizar') return { view: 'analyze', exampleId: id }
+  if (section === 'analizar') {
+    if (id === 'borrador' || id === 'solicitud') {
+      return { view: 'analyze', draftLocation: { kind: id === 'borrador' ? 'draft' : 'request', id: draftId ?? '' } }
+    }
+    return { view: 'analyze', exampleId: id }
+  }
   if (section === 'proyectos') return { view: 'projects', projectId: id }
   return { view: 'home' }
 }
 
 export function App() {
   const [route, setRoute] = useState(getRoute)
+  const [navigation, setNavigation] = useState(0)
   const [workspace, setWorkspace] = useState<Workspace | null>(null)
   const [freshBoard, setFreshBoard] = useState<Board>()
   const [error, setError] = useState('')
@@ -34,6 +41,7 @@ export function App() {
   useEffect(() => {
     function navigate() {
       setRoute(getRoute())
+      setNavigation(value => value + 1)
       window.scrollTo(0, 0)
     }
     window.addEventListener('hashchange', navigate)
@@ -136,7 +144,7 @@ export function App() {
           {error && <div className="page">{notice}</div>}
           {!error && !workspace && <div className="page"><Loading>{isDemo ? 'Cargando datos locales…' : 'Conectando con Supabase…'}</Loading></div>}
           {workspace && route.view === 'team' && <Team workers={workspace.workers} onSaved={workerSaved} onRemoved={workerRemoved} />}
-          {workspace && route.view === 'analyze' && !route.exampleId && <ProjectWizard workers={workspace.workers} onCreated={projectCreated} />}
+          {workspace && route.view === 'analyze' && !route.exampleId && <ProjectWizard key={navigation} workers={workspace.workers} location={route.draftLocation ?? { kind: 'new' }} />}
           {workspace && route.view === 'analyze' && route.exampleId && <Analyze key={example?.id ?? 'upload'} example={example} onCreated={projectCreated} />}
           {workspace && project && <ProjectBoard key={project.id} project={project} workers={workspace.workers} board={freshBoard?.project.id === project.id ? freshBoard : undefined} />}
           {workspace && route.view === 'projects' && !route.projectId && <ProjectLibrary projects={projects} />}

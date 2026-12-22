@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "test:frontend": "node --experimental-transform-types --test tests/projectDraft.test.ts tests/persistenceServices.test.ts",
+    "test:frontend": "node --experimental-transform-types --test tests/projectDraft.test.ts tests/persistenceServices.test.ts tests/projectDraftPersistence.test.ts",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview"
   },

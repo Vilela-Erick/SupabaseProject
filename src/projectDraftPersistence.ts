@@ -1,0 +1,283 @@
+import { newProjectDraft, validateStep } from './projectDraft.ts'
+import type { ProjectDraft, WizardStep } from './projectDraft.ts'
+import { PersistenceError, sameUuid, toPersistenceError } from './services/persistenceClient.ts'
+import type { createDraftService } from './services/draftService.ts'
+import type { DraftResponse, DraftWizardStep, Revision, UpdateDraftArgs } from './services/persistenceTypes.ts'
+
+export type DraftLocation = { kind: 'new' } | { kind: 'request' | 'draft'; id: string }
+export type WizardSaveStatus = 'local' | 'loading' | 'dirty' | 'saving' | 'saved' | 'error' | 'conflict'
+type DraftReference = { id: string; revision: Revision }
+type DraftInformation = Omit<UpdateDraftArgs, 'p_project_id' | 'p_expected_revision'>
+type DraftTransport = Pick<ReturnType<typeof createDraftService>, 'create' | 'get' | 'update' | 'findByRequest'>
+type Edit = ProjectDraft | ((draft: ProjectDraft) => ProjectDraft)
+
+export type WizardDraftState = {
+  draft: ProjectDraft
+  step: WizardStep
+  visited: WizardStep
+  reference: DraftReference | null
+  status: WizardSaveStatus
+  ready: boolean
+  errors: string[]
+  error: PersistenceError | null
+}
+
+export function wizardDraftHash(location: DraftLocation): string {
+  if (location.kind === 'new') return '#/analizar'
+  return '#/analizar/' + (location.kind === 'draft' ? 'borrador/' : 'solicitud/') + location.id
+}
+
+export function toBackendStep(step: WizardStep): DraftWizardStep {
+  return (step + 1) as DraftWizardStep
+}
+
+export function fromBackendStep(step: DraftWizardStep): WizardStep {
+  if (!Number.isInteger(step) || step < 1 || step > 4) {
+    throw new PersistenceError('protocol', 'El borrador contiene un paso inválido.', 'INVALID_RESPONSE')
+  }
+  return (step - 1) as WizardStep
+}
+
+export function toDraftInformation(draft: ProjectDraft, step: WizardStep): DraftInformation {
+  return {
+    p_title: draft.name.trim(),
+    p_description: draft.description,
+    p_objective: draft.objective,
+    p_wizard_step: toBackendStep(step),
+    p_technologies: draft.technologies.map(name => name.trim()),
+    p_members: draft.members.map(member => ({
+      id: member.id,
+      worker_id: member.workerId ?? null,
+      name: member.name.trim(),
+      skills: [...member.skills],
+      availability_hours: Number(member.availability),
+    })),
+  }
+}
+
+export function restoreDraft(response: DraftResponse, localFiles: File[] = []): ProjectDraft {
+  return {
+    name: response.project.title,
+    description: response.project.description ?? '',
+    objective: response.project.objective ?? '',
+    technologies: [...response.technologies],
+    members: response.members.map(member => ({
+      id: member.id,
+      workerId: member.worker_id ?? undefined,
+      name: member.name,
+      skills: [...member.skills],
+      availability: String(member.availability_hours),
+    })),
+    designs: localFiles,
+  }
+}
+
+// PostgreSQL may normalize the title, reorder technologies and members, and
+// represent empty optional text as null. Compare the data that was sent, not
+// the order of relation rows returned by the server.
+function fingerprint(draft: ProjectDraft, step: WizardStep): string {
+  const payload = toDraftInformation(draft, step)
+  return JSON.stringify({
+    ...payload,
+    p_technologies: [...payload.p_technologies].sort(),
+    p_members: payload.p_members.map(member => ({
+      ...member, id: member.id.toLowerCase(), worker_id: member.worker_id?.toLowerCase() ?? null,
+      skills: [...member.skills].sort(),
+    })).sort((a, b) => a.id.localeCompare(b.id)),
+  })
+}
+
+function validateInformation(draft: ProjectDraft): string[] {
+  return [...validateStep(draft, 0), ...validateStep(draft, 2)]
+}
+
+function discardError(): PersistenceError {
+  return new PersistenceError('conflict', 'Este borrador está en proceso de eliminación.', 'IW409',
+    undefined, { reason: 'discard_in_progress' })
+}
+
+export function createWizardDraftSession(options: {
+  location: DraftLocation
+  persistent: boolean
+  transport: DraftTransport
+  requestId: () => string
+  onLocation: (location: DraftLocation) => void
+}) {
+  let location = options.persistent ? options.location : { kind: 'new' } as DraftLocation
+  let state: WizardDraftState = {
+    draft: newProjectDraft(), step: 0, visited: 0, reference: null,
+    status: options.persistent ? (location.kind === 'new' ? 'dirty' : 'loading') : 'local',
+    ready: !options.persistent || location.kind === 'new',
+    errors: [], error: null,
+  }
+  let busy = false
+  let version = 0
+  let saved = ''
+  const listeners = new Set<() => void>()
+
+  function change(patch: Partial<WizardDraftState>) {
+    state = { ...state, ...patch }
+    listeners.forEach(listener => listener())
+  }
+
+  function changeLocation(next: DraftLocation) {
+    location = next
+    options.onLocation(next)
+  }
+
+  function resetFromServer(response: DraftResponse, files: File[] = []) {
+    const canonical = restoreDraft(response, files)
+    const step = fromBackendStep(response.project.wizard_step)
+    saved = fingerprint(canonical, step)
+    change({
+      draft: canonical, step, visited: step, reference: { id: response.project.id, revision: response.project.revision },
+      ready: true, status: response.project.discard_revision === null ? 'saved' : 'conflict',
+      error: response.project.discard_revision === null ? null : discardError(), errors: [],
+    })
+    changeLocation({ kind: 'draft', id: response.project.id })
+  }
+
+  async function load(): Promise<void> {
+    if (!options.persistent || location.kind === 'new' || busy) return
+    busy = true
+    const previous = state
+    change({ status: 'loading', error: null, errors: [] })
+    try {
+      const response = location.kind === 'draft'
+        ? await options.transport.get({ p_project_id: location.id })
+        : await options.transport.findByRequest(location.id)
+      if (response) resetFromServer(response, previous.draft.designs)
+      else change({ ready: true, status: 'dirty', error: null })
+    } catch (error) {
+      change({ status: previous.status === 'conflict' ? 'conflict' : 'error', error: toPersistenceError(error) })
+    } finally {
+      busy = false
+    }
+  }
+
+  function edit(update: Edit): void {
+    if (!state.ready || state.status === 'loading') return
+    const draft = typeof update === 'function' ? update(state.draft) : update
+    if (draft === state.draft) return
+    version++
+    const dirty = fingerprint(draft, state.step) !== saved
+    change({
+      draft, errors: [],
+      status: !options.persistent ? 'local' : busy || state.status === 'conflict' ? state.status : dirty ? 'dirty' : 'saved',
+      error: busy || state.status === 'conflict' ? state.error : null,
+    })
+  }
+
+  async function persist(target: WizardStep = state.step): Promise<boolean> {
+    if (busy || !state.ready || state.status === 'conflict' || !options.persistent) return false
+    const errors = validateInformation(state.draft)
+    if (errors.length) {
+      change({ errors })
+      return false
+    }
+    busy = true
+    const previous = state
+    const sentVersion = version
+    const payload = toDraftInformation(previous.draft, target)
+    const sentFingerprint = fingerprint(previous.draft, target)
+    change({ status: 'saving', error: null, errors: [] })
+    try {
+      let response: DraftResponse
+      if (previous.reference) {
+        response = await options.transport.update({ ...payload, p_project_id: previous.reference.id, p_expected_revision: previous.reference.revision })
+      } else {
+        if (location.kind === 'new') {
+          // Put the key in the URL before the first write. A lost response or
+          // reload can recover the same operation without creating a new ID.
+          changeLocation({ kind: 'request', id: options.requestId() })
+        }
+        if (location.kind !== 'request') {
+          throw new PersistenceError('protocol', 'No se pudo identificar la solicitud de creación.', 'INVALID_RESPONSE')
+        }
+        response = await options.transport.create({ ...payload, p_request_id: location.id })
+        if (!sameUuid(response.project.draft_request_id, location.id)) {
+          throw new PersistenceError('protocol', 'El servidor devolvió otra solicitud de creación.', 'INVALID_RESPONSE')
+        }
+      }
+      const canonical = restoreDraft(response, state.draft.designs)
+      const persistedStep = fromBackendStep(response.project.wizard_step)
+      const canonicalFingerprint = fingerprint(canonical, persistedStep)
+      const reference = { id: response.project.id, revision: response.project.revision }
+      if (previous.reference && !sameUuid(response.project.id, previous.reference.id)) {
+        throw new PersistenceError('protocol', 'El servidor devolvió otro borrador.', 'INVALID_RESPONSE')
+      }
+      changeLocation({ kind: 'draft', id: reference.id })
+      saved = canonicalFingerprint
+      // A retried create can return a previous write or a newer version.
+      // Do not overwrite the form with that result or automatically save again.
+      if (!previous.reference && canonicalFingerprint !== sentFingerprint) {
+        change({
+          reference, status: 'conflict',
+          error: new PersistenceError('conflict', 'Se recuperó una versión distinta del borrador. Tus cambios locales siguen disponibles.', 'IW409',
+            undefined, { reason: 'replayed_creation', current_revision: reference.revision }),
+        })
+        return false
+      }
+      if (response.project.discard_revision !== null) {
+        change({ reference, status: 'conflict', error: discardError() })
+        return false
+      }
+      if (version !== sentVersion) {
+        change({ reference, status: 'dirty', error: null })
+        return false
+      }
+      change({
+        draft: canonical, reference, step: persistedStep,
+        visited: Math.max(previous.visited, persistedStep) as WizardStep,
+        status: 'saved', error: null,
+      })
+      return true
+    } catch (error) {
+      const normalized = toPersistenceError(error)
+      change({ status: normalized.kind === 'conflict' ? 'conflict' : 'error', error: normalized })
+      return false
+    } finally {
+      busy = false
+    }
+  }
+
+  function localStep(target: WizardStep) {
+    change({
+      step: target, visited: Math.max(state.visited, target) as WizardStep, errors: [],
+      status: !options.persistent ? 'local' : state.status === 'conflict' || state.status === 'error' ? state.status
+        : fingerprint(state.draft, target) === saved ? 'saved' : 'dirty',
+    })
+  }
+
+  async function goTo(target: WizardStep): Promise<boolean> {
+    if (busy || !state.ready) return false
+    if (target === state.step) return true
+    if (target > state.step) {
+      // A restored step may be past the local-only image step. Validate the
+      // steps actually traversed, and independently validate persisted fields.
+      for (let index = options.persistent ? state.step : 0; index < target; index++) {
+        const errors = validateStep(state.draft, index as WizardStep)
+        if (errors.length) {
+          if (!options.persistent) localStep(index as WizardStep)
+          change({ errors })
+          return false
+        }
+      }
+      if (options.persistent) return persist(target)
+    } else if (options.persistent && state.status !== 'conflict' && !validateInformation(state.draft).length) {
+      if (await persist(target)) return true
+      // Going back is useful even while offline or correcting invalid data.
+      // The local step and edits remain unsaved if persistence failed.
+      localStep(target)
+      return true
+    }
+    localStep(target)
+    return true
+  }
+
+  return {
+    getSnapshot: () => state,
+    subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener) } },
+    load, edit, save: () => persist(), goTo,
+  }
+}

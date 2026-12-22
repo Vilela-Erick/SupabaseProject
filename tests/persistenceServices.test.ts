@@ -358,3 +358,24 @@ test('inconsistent success responses fail as protocol errors', async () => {
   await assert.rejects(api.designs.delete(target), errorIs('protocol'))
   api.done()
 })
+
+test('recover by request uses an owner-scoped project read and then the existing draft RPC', async () => {
+  const api = await setup()
+  const lookup = (rows: unknown[]) => (request: Request) => {
+    const url = new URL(request.url)
+    assert.equal(url.pathname, '/rest/v1/projects')
+    assert.equal(request.method, 'GET')
+    assert.equal(url.searchParams.get('select'), 'id')
+    assert.equal(url.searchParams.get('draft_request_id'), 'eq.' + requestId)
+    assert.equal(url.searchParams.get('planning_state'), 'eq.draft')
+    return json(rows)
+  }
+  api.respond(
+    lookup([]),
+    lookup([{ id: project }]),
+    rpc('get_project_draft', { p_project_id: project }, draft()),
+  )
+  assert.equal(await api.draft.findByRequest(requestId), null)
+  assert.deepEqual(await api.draft.findByRequest(requestId), draft())
+  api.done()
+})

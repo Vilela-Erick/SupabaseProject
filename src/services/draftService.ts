@@ -27,6 +27,16 @@ export function createDraftService(clientProvider: ClientProvider = getSupabaseC
         checkedDraft(unwrap(await client.rpc('create_project_draft', args))))
     },
 
+    findByRequest(requestId: string): Promise<DraftResponse | null> {
+      return withSession(clientProvider, async client => {
+        const result = await client.from('projects').select('id')
+          .eq('draft_request_id', requestId).eq('planning_state', 'draft').maybeSingle()
+        if (result.error) throw toPersistenceError(result.error, result.status)
+        if (!result.data) return null
+        return checkedDraft(unwrap(await client.rpc('get_project_draft', { p_project_id: result.data.id })))
+      })
+    },
+
     get(args: GetDraftArgs): Promise<DraftResponse> {
       return withSession(clientProvider, async client =>
         checkedDraft(unwrap(await client.rpc('get_project_draft', args))))
