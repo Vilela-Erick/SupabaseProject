@@ -8,7 +8,8 @@ import { PrivateDesignCard, ProjectDesignsStep } from './ProjectDesignsStep'
 import type { DesignEntry } from './projectDesigns'
 import type { DraftLocation, WizardSaveStatus } from './projectDraftPersistence'
 import { imageTypes, skills, skillLabels } from './contract'
-import type { Worker } from './contract'
+import type { Board, Worker } from './contract'
+import { planningService } from './services/planningService'
 import { ErrorNotice, Loading, SkillBadge } from './components'
 import {
   addDesigns, addTechnology, fileKey, MAX_DESIGNS, MAX_PROJECT_DETAIL, MAX_PROJECT_NAME,
@@ -233,13 +234,10 @@ function ReviewStep({ draft, designs, onEdit }: { draft: ProjectDraft; designs: 
         </li>)}</ul> : <p className="wizard-empty">Sin integrantes seleccionados.</p>}
       </section>
       <aside className="wizard-integration-note" id="planning-note">
-        <h3>Integración de planificación pendiente</h3>
+        <h3>{isDemo ? 'Modo local' : 'Planificación del proyecto'}</h3>
         <p>{isDemo
-          ? 'Estás en modo local. Puedes explorar el tablero de ejemplo desde el flujo anterior.'
-          : 'La planificación definitiva desde el borrador todavía está pendiente. Puedes utilizar el análisis rápido de una imagen por separado.'}</p>
-        <p>{isDemo
-          ? 'Los datos y archivos seleccionados permanecen durante esta sesión del asistente.'
-          : 'Los diseños confirmados se guardan en Storage privado y se recuperan al reabrir el borrador.'}</p>
+          ? 'Puedes explorar el tablero de ejemplo desde el flujo anterior.'
+          : 'Gemini analizará los diseños confirmados y el contexto del proyecto. Las tareas se asignarán según las habilidades, disponibilidad y carga del equipo.'}</p>
         <a className="wizard-text-link" href="#/analizar/imagen">Abrir análisis de una imagen y demo <ArrowRight size={15} aria-hidden="true" /></a>
       </aside>
     </div>
@@ -256,17 +254,23 @@ const saveLabels: Record<WizardSaveStatus, string> = {
   conflict: 'Conflicto de revisión',
 }
 
-export function ProjectWizard({ workers, location }: { workers: Worker[]; location: DraftLocation }) {
+export function ProjectWizard({ workers, location, onCreated }: { workers: Worker[]; location: DraftLocation; onCreated: (board: Board) => void }) {
   const wizard = useProjectDraft(location)
   const designs = useProjectDesigns(wizard.session)
   const { draft, setDraft, step, visited, errors, status, ready, error, reference } = wizard
   const heading = useRef<HTMLHeadingElement>(null)
-  const busy = status === 'loading' || status === 'saving' || designs.busy
+  const active = useRef(false)
+  const busy = status === 'loading' || status === 'saving' || designs.busy || wizard.generating
+  const locked = busy || wizard.planning
   const conflict = status === 'conflict'
   const errorMessage = error?.reason === 'revision_conflict'
     ? 'El borrador cambió desde tu última lectura. Conservamos tus cambios locales.'
     : error?.message
 
+  useEffect(() => {
+    active.current = true
+    return () => { active.current = false }
+  }, [])
   useEffect(() => {
     heading.current?.focus({ preventScroll: true })
     window.scrollTo(0, 0)
@@ -281,6 +285,11 @@ export function ProjectWizard({ workers, location }: { workers: Worker[]; locati
     void wizard.reload()
   }
 
+  async function generate() {
+    const board = await wizard.session.generate(planningService.generate)
+    if (board && active.current) onCreated(board)
+  }
+
   return (
     <div className="page wizard-page">
       <header className="wizard-heading">
@@ -291,7 +300,7 @@ export function ProjectWizard({ workers, location }: { workers: Worker[]; locati
         <ol className="wizard-stepper">
           {steps.map((label, index) => <li key={label}>
             <button className={`wizard-step${index === step ? ' wizard-step-active' : ''}${index < step ? ' wizard-step-complete' : ''}`} type="button" aria-current={index === step ? 'step' : undefined}
-              disabled={!ready || index > visited || busy || (conflict && index > step)} onClick={() => goTo(index as WizardStep)}>
+              disabled={!ready || index > visited || locked || (conflict && index > step)} onClick={() => goTo(index as WizardStep)}>
               <span className="wizard-step-number">{String(index + 1).padStart(2, '0')}</span><span>{label}</span>
             </button>
           </li>)}
@@ -304,13 +313,13 @@ export function ProjectWizard({ workers, location }: { workers: Worker[]; locati
         </header>
         {!isDemo && <div className="wizard-persistence">
           <div className={`wizard-save-status wizard-save-${status}`} role="status" aria-live="polite">
-            <span className="wizard-save-dot" aria-hidden="true" /> {designs.busy ? 'Sincronizando diseños…' : status === 'error' && !ready ? 'Error al cargar borrador' : status === 'saved' && designs.unconfirmed ? 'Información guardada · diseños pendientes' : saveLabels[status]}
+            <span className="wizard-save-dot" aria-hidden="true" /> {wizard.generating ? 'Generando planificación…' : wizard.planning ? 'Planificación en curso · puedes volver a consultar' : designs.busy ? 'Sincronizando diseños…' : status === 'error' && !ready ? 'Error al cargar borrador' : status === 'saved' && designs.unconfirmed ? 'Información guardada · diseños pendientes' : saveLabels[status]}
             {reference && <small>Rev. {reference.revision}</small>}
           </div>
-          {ready && <button type="button" className="button button-small" disabled={busy || conflict || wizard.storageSyncRequired} onClick={() => void wizard.save()}>Guardar borrador</button>}
+          {ready && <button type="button" className="button button-small" disabled={locked || conflict || wizard.storageSyncRequired} onClick={() => void wizard.save()}>Guardar borrador</button>}
         </div>}
         {status === 'loading' && <Loading>Cargando borrador…</Loading>}
-        {ready && status !== 'loading' && <fieldset className="wizard-step-content" disabled={busy}>
+        {ready && status !== 'loading' && <fieldset className="wizard-step-content" disabled={locked}>
           {step === 0 && <InformationStep draft={draft} setDraft={setDraft} />}
           {step === 1 && (isDemo ? <DesignsStep draft={draft} setDraft={setDraft} /> : <ProjectDesignsStep designs={designs} blocked={conflict} />)}
           {step === 2 && <TeamStep draft={draft} setDraft={setDraft} workers={workers} />}
@@ -323,14 +332,19 @@ export function ProjectWizard({ workers, location }: { workers: Worker[]; locati
           {conflict && <div className="wizard-conflict-actions">
             <p>Revisa o copia tus cambios antes de cargar la versión guardada.</p>
             <button type="button" className="button button-small" disabled={busy} onClick={reloadSaved}>Cargar versión guardada</button>
+            <button type="button" className="button button-small" disabled={busy} onClick={() => {
+              if (window.confirm('Se conservará tu formulario. Al guardarlo, reemplazarás la información, tecnologías y equipo de la versión actual del servidor. Los diseños guardados se conservarán. ¿Continuar?')) {
+                void wizard.session.keepLocalChanges()
+              }
+            }}>Conservar mi versión</button>
           </div>}
         </ErrorNotice>}
         {ready && <footer className="wizard-footer">
           {step > 0
-            ? <button type="button" className="button" disabled={busy} onClick={() => goTo((step - 1) as WizardStep)}><ArrowLeft size={17} aria-hidden="true" /> Anterior</button>
+            ? <button type="button" className="button" disabled={locked} onClick={() => goTo((step - 1) as WizardStep)}><ArrowLeft size={17} aria-hidden="true" /> Anterior</button>
             : <a className="button button-ghost" href="#/proyectos"><ArrowLeft size={17} aria-hidden="true" /> Proyectos</a>}
           {step === 3
-            ? <button type="button" className="button button-primary" disabled aria-describedby="planning-note">Generar planificación <ArrowRight size={17} aria-hidden="true" /></button>
+            ? <button type="button" className="button button-primary" disabled={isDemo || busy || conflict || wizard.storageSyncRequired || designs.unconfirmed || !designs.entries.length} aria-describedby="planning-note" onClick={() => void generate()}>{wizard.generating ? 'Generando…' : wizard.planning ? 'Consultar o reintentar planificación' : 'Generar planificación'} <ArrowRight size={17} aria-hidden="true" /></button>
             : <button type="button" className="button button-primary" disabled={busy || conflict || wizard.storageSyncRequired || (!isDemo && step >= 1 && designs.unconfirmed)} onClick={() => goTo((step + 1) as WizardStep)}>Continuar <ArrowRight size={17} aria-hidden="true" /></button>}
         </footer>}
       </section>

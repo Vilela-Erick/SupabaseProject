@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, FolderOpen, ListChecks, Plus, Search, UsersRound, X } from 'lucide-react'
-import { api, describeError } from './api'
+import { api, describeError, errorCode, isDemo } from './api'
+import { getSupabaseClient } from './supabase'
+import { draftService } from './services/draftService'
+import { designService } from './services/designService'
+import type { DraftResponse } from './services/persistenceTypes'
 import { getBoardMetrics } from './boardMetrics'
 import { ErrorNotice, Loading } from './components'
 import type { Board, Project } from './contract'
@@ -16,12 +20,21 @@ function ProjectPreview({ project }: { project: Project }) {
     if (project.is_example) return
     let active = true
     let url: string | undefined
-    void getProjectPreview(project.id).then(preview => {
+    async function loadPreview() {
+      if (!isDemo) {
+        const { data, error } = await getSupabaseClient().from('project_designs').select()
+          .eq('project_id', project.id).eq('upload_state', 'ready').order('position').limit(1).maybeSingle()
+        if (error) throw error
+        if (data) return designService.download(data)
+      }
+      return getProjectPreview(project.id)
+    }
+    void loadPreview().then(preview => {
       if (active && preview) {
         url = URL.createObjectURL(preview)
         setSource(url)
       }
-    })
+    }).catch(() => { if (active) setFailed(true) })
     return () => {
       active = false
       if (url) URL.revokeObjectURL(url)
@@ -48,6 +61,7 @@ function ProjectCard({ project }: { project: Project }) {
   const [board, setBoard] = useState<Board>()
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
+  const [memberCount, setMemberCount] = useState<number>()
 
   useEffect(() => {
     let active = true
@@ -55,6 +69,8 @@ function ProjectCard({ project }: { project: Project }) {
       result => { if (active) setBoard(result) },
       error => { if (active) setError(describeError(error, 'No se pudieron cargar los datos del proyecto.')) },
     )
+    if (!isDemo) void getSupabaseClient().from('project_members').select('id', { count: 'exact', head: true })
+      .eq('project_id', project.id).then(result => { if (active && result.count) setMemberCount(result.count) })
     return () => { active = false }
   }, [project.id, retry])
 
@@ -67,7 +83,7 @@ function ProjectCard({ project }: { project: Project }) {
         {metrics ? <>
           <div className="library-card-metrics">
             <span><ListChecks size={16} aria-hidden="true" /> <strong>{metrics.total}</strong> {metrics.total === 1 ? 'tarea' : 'tareas'}</span>
-            <span><UsersRound size={16} aria-hidden="true" /> <strong>{metrics.memberCount}</strong> {metrics.memberCount === 1 ? 'integrante' : 'integrantes'}</span>
+            <span><UsersRound size={16} aria-hidden="true" /> <strong>{memberCount ?? metrics.memberCount}</strong> {(memberCount ?? metrics.memberCount) === 1 ? 'integrante' : 'integrantes'}</span>
           </div>
           <div className="library-card-progress">
             <div><span>Progreso</span><strong>{metrics.progress}%</strong></div>
@@ -84,11 +100,56 @@ function ProjectCard({ project }: { project: Project }) {
   )
 }
 
+function DraftCard({ project, onRemoved }: { project: Project; onRemoved: (id: string) => void }) {
+  const [draft, setDraft] = useState<DraftResponse>()
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState(false)
+  const [reload, setReload] = useState(0)
+  useEffect(() => {
+    let active = true
+    void draftService.get({ p_project_id: project.id }).then(value => {
+      if (active) { setDraft(value); setPending(value.project.discard_revision !== null) }
+    }).catch(error => { if (active) setError(describeError(error, 'No se pudo cargar el borrador.')) })
+    return () => { active = false }
+  }, [project.id, reload])
+  async function discard() {
+    if (!draft || busy || draft.project.planning_state === 'planning') return
+    if (!pending && !window.confirm('¿Descartar este borrador y eliminar sus diseños privados?')) return
+    setBusy(true)
+    setError('')
+    try {
+      const result = await designService.deleteDraft({ project_id: project.id, expected_revision: draft.project.discard_revision ?? draft.project.revision })
+      if (result.deleted) onRemoved(project.id)
+      else setPending(true)
+    } catch (error) {
+      if (errorCode(error) === 'IW404') {
+        const result = await getSupabaseClient().from('projects').select('id').eq('id', project.id).maybeSingle()
+        if (!result.error && !result.data) { onRemoved(project.id); return }
+      }
+      setError(error instanceof Error ? error.message : 'No se pudo completar el descarte.')
+      setReload(value => value + 1)
+    } finally { setBusy(false) }
+  }
+  const planning = (draft?.project.planning_state ?? project.planning_state) === 'planning'
+  return <article className="library-card">
+    <ProjectPreview project={project} />
+    <div className="library-card-body">
+      <h2>{project.title}</h2>
+      <span className="subtle-pill">{pending ? 'Eliminación pendiente' : planning ? 'Planificación en curso' : 'Borrador'}</span>
+      {draft && <p>Paso {draft.project.wizard_step} de 4 · {draft.designs.filter(d => d.upload_state === 'ready').length} diseños · {draft.members.length} integrantes</p>}
+      {error && <ErrorNotice retry={() => { setError(''); setReload(value => value + 1) }}>{error}</ErrorNotice>}
+      {!pending && <a className="library-card-link" href={'#/analizar/borrador/' + project.id}>{planning ? 'Consultar planificación' : 'Continuar borrador'} <ArrowUpRight size={18} /></a>}
+      {!planning && <button type="button" className="button button-small" disabled={busy || !draft} onClick={() => void discard()}>{busy ? 'Eliminando…' : pending ? 'Completar eliminación' : 'Descartar borrador'}</button>}
+    </div>
+  </article>
+}
+
 function searchText(value: string) {
   return value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('es')
 }
 
-export function ProjectLibrary({ projects }: { projects: Project[] }) {
+export function ProjectLibrary({ projects, onRemoved }: { projects: Project[]; onRemoved: (id: string) => void }) {
   const [query, setQuery] = useState('')
   const filtered = projects.filter(project => searchText(project.title).includes(searchText(query.trim())))
 
@@ -110,7 +171,9 @@ export function ProjectLibrary({ projects }: { projects: Project[] }) {
         <p className="library-count" role="status">{filtered.length} {filtered.length === 1 ? 'proyecto' : 'proyectos'}{query.trim() && ` de ${projects.length}`}</p>
       </div>
       {filtered.length ? <div className="library-grid">
-        {filtered.map(project => <ProjectCard key={project.id} project={project} />)}
+        {filtered.map(project => project.planning_state && project.planning_state !== 'planned'
+          ? <DraftCard key={project.id} project={project} onRemoved={onRemoved} />
+          : <ProjectCard key={project.id} project={project} />)}
       </div> : <div className="library-empty">
         <div className="library-empty-icon"><FolderOpen size={42} strokeWidth={1.2} aria-hidden="true" /></div>
         <h2>{projects.length ? 'No encontramos coincidencias' : 'Tu próximo proyecto comienza aquí'}</h2>

@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Board, TaskStatus, Worker } from './contract.ts'
 import type {
   CreateDraftArgs, DeleteDraftArgs, DraftDeleted, DraftResponse, GetDraftArgs,
-  ProjectDesignRow, ProjectRow, UpdateDraftArgs,
+  ProjectDesignRow, ProjectMemberRow, ProjectRow, UpdateDraftArgs,
 } from './services/persistenceTypes.ts'
 
 const url = typeof import.meta.env === 'undefined' ? undefined : import.meta.env.VITE_SUPABASE_URL?.trim()
@@ -19,6 +19,7 @@ export type Database = {
       workers: Table<Worker, WorkerDetails, WorkerDetails>
       projects: Table<ProjectRow>
       project_designs: Table<ProjectDesignRow>
+      project_members: Table<ProjectMemberRow>
     }
     Views: Record<never, never>
     Functions: {

@@ -26,6 +26,51 @@ const team: ProjectDraft['members'] = [
   { id: memberId, workerId, name: 'Ana', skills: ['frontend', 'qa'], availability: '24' },
 ]
 
+test('generation shares the save and design lock and recovers a failed lease', async () => {
+  const api = setup(), session = api.session()
+  session.edit(current => ({ ...current, ...info, members: team }))
+  assert.equal(await session.goTo(1), true)
+  await api.confirmDesign(session)
+  assert.equal(await session.goTo(2), true)
+  assert.equal(await session.goTo(3), true)
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  let calls = 0
+  const action = async () => {
+    calls++
+    await gate
+    assert.ok(api.stored)
+    api.stored.project.revision += 2
+    throw networkError()
+  }
+  const generating = session.generate(action)
+  assert.equal(session.getSnapshot().generating, true)
+  assert.equal(await session.generate(action), undefined)
+  assert.equal(await session.save(), false)
+  await assert.rejects(session.runDesignOperation(async () => {}))
+  release()
+  assert.equal(await generating, undefined)
+  assert.equal(calls, 1)
+  assert.equal(session.getSnapshot().reference?.revision, api.stored?.project.revision)
+  assert.equal(session.getSnapshot().draft.name, info.name)
+  assert.equal(session.getSnapshot().generating, false)
+})
+
+test('explicit conflict recovery preserves local fields and uses latest revision on the next save', async () => {
+  const api = setup(), session = api.session()
+  session.edit(current => ({ ...current, ...info }))
+  assert.equal(await session.save(), true)
+  api.externalChange()
+  session.edit(current => ({ ...current, name: 'Mi versión' }))
+  assert.equal(await session.save(), false)
+  assert.equal(session.getSnapshot().status, 'conflict')
+  assert.equal(await session.keepLocalChanges(), true)
+  assert.equal(session.getSnapshot().draft.name, 'Mi versión')
+  assert.equal(session.getSnapshot().status, 'dirty')
+  assert.equal(await session.save(), true)
+  assert.equal(api.stored?.project.title, 'Mi versión')
+})
+
 function response(args: CreateDraftArgs | UpdateDraftArgs, revision: number): DraftResponse {
   return {
     project: {

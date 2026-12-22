@@ -3,6 +3,7 @@ import type { ProjectDraft, WizardStep } from './projectDraft.ts'
 import { PersistenceError, sameUuid, toPersistenceError } from './services/persistenceClient.ts'
 import type { createDraftService } from './services/draftService.ts'
 import type { DraftResponse, DraftWizardStep, ProjectDesignRow, Revision, UpdateDraftArgs } from './services/persistenceTypes.ts'
+import type { Board } from './contract.ts'
 
 export type DraftLocation = { kind: 'new' } | { kind: 'request' | 'draft'; id: string }
 export type WizardSaveStatus = 'local' | 'loading' | 'dirty' | 'saving' | 'saved' | 'error' | 'conflict'
@@ -19,6 +20,8 @@ export type WizardDraftState = {
   designRows: ProjectDesignRow[]
   storageBusy: boolean
   storageSyncRequired: boolean
+  planning: boolean
+  generating: boolean
   status: WizardSaveStatus
   ready: boolean
   errors: string[]
@@ -109,7 +112,7 @@ export function createWizardDraftSession(options: {
   let location = options.persistent ? options.location : { kind: 'new' } as DraftLocation
   let state: WizardDraftState = {
     draft: newProjectDraft(), step: 0, visited: 0, reference: null,
-    designRows: [], storageBusy: false, storageSyncRequired: false,
+    designRows: [], storageBusy: false, storageSyncRequired: false, planning: false, generating: false,
     status: options.persistent ? (location.kind === 'new' ? 'dirty' : 'loading') : 'local',
     ready: !options.persistent || location.kind === 'new',
     errors: [], error: null,
@@ -136,6 +139,7 @@ export function createWizardDraftSession(options: {
     change({
       draft: canonical, step, visited: step, reference: { id: response.project.id, revision: response.project.revision },
       designRows: response.designs, storageSyncRequired: false,
+      planning: response.project.planning_state === 'planning',
       ready: true, status: response.project.discard_revision === null ? 'saved' : 'conflict',
       error: response.project.discard_revision === null ? null : discardError(), errors: [],
     })
@@ -161,7 +165,7 @@ export function createWizardDraftSession(options: {
   }
 
   function edit(update: Edit): void {
-    if (!state.ready || state.status === 'loading') return
+    if (!state.ready || state.status === 'loading' || state.planning || state.generating) return
     const draft = typeof update === 'function' ? update(state.draft) : update
     if (draft === state.draft) return
     version++
@@ -174,7 +178,7 @@ export function createWizardDraftSession(options: {
   }
 
   async function persist(target: WizardStep = state.step): Promise<boolean> {
-    if (busy || !state.ready || state.status === 'conflict' || state.storageSyncRequired || !options.persistent) return false
+    if (busy || !state.ready || state.status === 'conflict' || state.storageSyncRequired || state.planning || !options.persistent) return false
     const errors = validateInformation(state.draft)
     if (errors.length) {
       change({ errors })
@@ -266,6 +270,7 @@ export function createWizardDraftSession(options: {
     }
     change({
       reference: { id: response.project.id, revision: response.project.revision },
+      planning: response.project.planning_state === 'planning',
       designRows: response.designs, storageSyncRequired: false,
       status: fingerprint(state.draft, state.step) === saved ? 'saved' : 'dirty',
       error: null,
@@ -273,7 +278,7 @@ export function createWizardDraftSession(options: {
   }
 
   async function runDesignOperation<T>(action?: (context: { projectId: string; designs: ProjectDesignRow[] }) => Promise<T>): Promise<T | undefined> {
-    if (!options.persistent || !state.reference || !state.ready || busy || state.status === 'conflict') {
+    if (!options.persistent || !state.reference || !state.ready || busy || state.status === 'conflict' || state.planning) {
       throw new PersistenceError('conflict', 'El borrador todavía no está disponible para gestionar diseños.', 'DESIGN_BUSY')
     }
     busy = true
@@ -317,7 +322,7 @@ export function createWizardDraftSession(options: {
   }
 
   async function goTo(target: WizardStep, hasUnconfirmedDesigns = false): Promise<boolean> {
-    if (busy || !state.ready) return false
+    if (busy || !state.ready || state.planning) return false
     if (target === state.step) return true
     if (target > state.step) {
       if (options.persistent && target > 1 && (hasUnconfirmedDesigns || !state.designRows.length ||
@@ -348,10 +353,65 @@ export function createWizardDraftSession(options: {
     return true
   }
 
+  async function generate(action: (id: string, revision: number) => Promise<Board>): Promise<Board | undefined> {
+    const hasConflict = () => state.status === 'conflict'
+    if (busy || !state.reference || !state.ready || state.step !== 3 || state.status === 'conflict' ||
+        state.storageSyncRequired || !state.designRows.length || state.designRows.some(row => row.upload_state !== 'ready')) return
+    // Save only dirty metadata. A replay after a lost response uses the same project.
+    if (!state.planning && fingerprint(state.draft, state.step) !== saved && !await persist()) return
+    if (busy || !state.reference || hasConflict()) return
+    busy = true
+    const { id, revision } = state.reference
+    change({ generating: true, error: null })
+    try {
+      return await action(id, revision)
+    } catch (error) {
+      const failure = toPersistenceError(error)
+      try {
+        syncDesignSnapshot(await options.transport.get({ p_project_id: id }))
+      } catch (refreshError) {
+        // A committed plan can no longer be read as a draft. Retry generation
+        // with the same project to recover the already committed board.
+        if (!hasConflict() && toPersistenceError(refreshError).kind !== 'not_found') {
+          change({ planning: true })
+        }
+      }
+      if (!hasConflict()) change({ error: failure, status: 'error' })
+      return undefined
+    } finally {
+      busy = false
+      change({ generating: false })
+    }
+  }
+
+  // Explicit conflict resolution preserves the edited form and adopts a fresh
+  // revision only after the user chooses to keep their local version.
+  async function keepLocalChanges(): Promise<boolean> {
+    if (busy || state.status !== 'conflict' || !state.reference) return false
+    busy = true
+    change({ status: 'saving' })
+    try {
+      const response = await options.transport.get({ p_project_id: state.reference.id })
+      if (response.project.discard_revision !== null || response.project.planning_state !== 'draft') {
+        throw new PersistenceError('conflict', 'El proyecto ya no admite cambios de borrador.', 'IW409')
+      }
+      saved = fingerprint(restoreDraft(response), fromBackendStep(response.project.wizard_step))
+      change({
+        reference: { id: response.project.id, revision: response.project.revision },
+        designRows: response.designs, storageSyncRequired: false,
+        status: 'dirty', error: null,
+      })
+      return true
+    } catch (error) {
+      change({ status: 'conflict', error: toPersistenceError(error) })
+      return false
+    } finally { busy = false }
+  }
+
   return {
     getSnapshot: () => state,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener) } },
-    load, edit, save: () => persist(), goTo, runDesignOperation,
+    load, edit, save: () => persist(), goTo, runDesignOperation, generate, keepLocalChanges,
     refreshDesigns: () => runDesignOperation(),
   }
 }

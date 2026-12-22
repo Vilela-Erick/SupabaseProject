@@ -149,3 +149,22 @@
 .wizard-design-recovery .field-hint { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; font-size: 12px; }
 .wizard-design-recovery .button { min-height: 30px; white-space: normal; }
 .wizard-design-preview > span { padding: var(--space-2); text-align: center; }
+.auth-panel {
+  max-width: 32rem;
+  margin: 2rem auto;
+  padding: var(--space-6, 1.5rem);
+  display: grid;
+  gap: 1rem;
+}
+.auth-sidebar {
+  display: grid;
+  gap: .5rem;
+  padding: .75rem;
+}
+.board-team {
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+@media (max-width: 680px) {
+  .auth-sidebar { display: flex; flex-wrap: wrap; padding: .5rem 0; }
+}

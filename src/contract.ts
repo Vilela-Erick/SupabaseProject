@@ -18,6 +18,10 @@ export type Project = {
   title: string
   created_at: string
   is_example?: boolean
+  planning_state?: 'draft' | 'planning' | 'planned'
+  revision?: number
+  discard_revision?: number | null
+  wizard_step?: number
 }
 
 export type Worker = {

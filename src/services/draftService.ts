@@ -13,7 +13,7 @@ function unwrap<T>(result: { data: T | null; error: unknown; status: number }): 
 }
 
 function checkedDraft(draft: DraftResponse): DraftResponse {
-  if (draft.project?.planning_state !== 'draft' || !isRevision(draft.project.revision) ||
+  if (!['draft', 'planning'].includes(draft.project?.planning_state) || !isRevision(draft.project.revision) ||
     !Array.isArray(draft.technologies) || !Array.isArray(draft.members) || !Array.isArray(draft.designs)) {
     throw invalidResponse()
   }

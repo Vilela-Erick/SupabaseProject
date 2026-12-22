@@ -58,7 +58,7 @@ export type ProjectDesignRow = {
 }
 
 export type DraftResponse = {
-  project: ProjectRow & { planning_state: 'draft' }
+  project: ProjectRow & { planning_state: 'draft' | 'planning' }
   technologies: string[]
   members: ProjectMemberRow[]
   designs: ProjectDesignRow[]

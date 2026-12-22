@@ -8,6 +8,8 @@ import { availableTransitions } from './contract'
 import type { Board, BoardTask, Project, TaskStatus, Worker } from './contract'
 import { Avatar, ErrorNotice, Loading, SkillBadge } from './components'
 import { getBoardMetrics } from './boardMetrics'
+import { getSupabaseClient } from './supabase'
+import type { ProjectMemberRow } from './services/persistenceTypes'
 
 const columns = [
   { status: 'todo', title: 'Por hacer', icon: Circle },
@@ -91,6 +93,8 @@ export function ProjectBoard({ project, workers, board: initialBoard }: { projec
   const [moveError, setMoveError] = useState('')
   const [movingId, setMovingId] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
+  const [members, setMembers] = useState<ProjectMemberRow[]>([])
+  const [membersError, setMembersError] = useState('')
 
   useEffect(() => {
     let active = true
@@ -98,6 +102,12 @@ export function ProjectBoard({ project, workers, board: initialBoard }: { projec
       result => { if (active) setBoard(result) },
       error => { if (active) setLoadError(describeError(error, 'No se pudo cargar el tablero.')) },
     ).finally(() => { if (active) setLoading(false) })
+    if (!isDemo) void getSupabaseClient().from('project_members').select().eq('project_id', project.id).order('created_at')
+      .then(result => {
+        if (!active) return
+        if (result.error) setMembersError('No se pudo cargar el equipo del proyecto.')
+        else { setMembers(result.data); setMembersError('') }
+      })
     return () => { active = false }
   }, [project.id, reload])
 
@@ -124,6 +134,9 @@ export function ProjectBoard({ project, workers, board: initialBoard }: { projec
   const tasks = board?.tasks ?? []
   const taskById = new Map(tasks.map(task => [task.id, task]))
   const workerById = new Map(workers.map(worker => [worker.id, worker]))
+  for (const member of members) {
+    if (member.worker_id) workerById.set(member.worker_id, { id: member.worker_id, owner_id: member.owner_id, name: member.name, skills: member.skills, created_at: member.created_at })
+  }
   const { completed, inProgress, blocked, progress } = getBoardMetrics(tasks)
 
   return (
@@ -141,6 +154,14 @@ export function ProjectBoard({ project, workers, board: initialBoard }: { projec
       {loadError && <ErrorNotice retry={refresh}>{loadError}</ErrorNotice>}
       {!board && loading && <Loading>Cargando el tablero…</Loading>}
       {board && <>
+        {membersError && <ErrorNotice retry={refresh}>{membersError}</ErrorNotice>}
+        {members.length > 0 && <section className="panel board-team" aria-label="Integrantes del proyecto">
+          <h2>Equipo del proyecto</h2>
+          <ul className="wizard-review-team">{members.map(member => <li key={member.id}>
+            <div><strong>{member.name}</strong><div className="badges">{member.skills.map(skill => <SkillBadge key={skill} skill={skill} />)}</div></div>
+            <span>{member.availability_hours} h/semana</span>
+          </li>)}</ul>
+        </section>}
         <section className="overview" aria-label="Resumen del proyecto">
           <div className="metric metric-progress">
             <div className="metric-label"><Layers3 size={15} /> Progreso general</div>
