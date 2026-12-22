@@ -2,6 +2,38 @@
 
 **Actualizado:** 22 de diciembre de 2026.
 
+## MVP integrado · estado actual
+
+Rama `feat/project-persistence`. Storage del asistente registrado en `ebad658` y transición de planificación en `fb2189c`. Las once migraciones están aplicadas exclusivamente en Supabase local.
+
+- Auth con correo y contraseña, sesión persistente, acceso invitado explícito y vinculación de correo conservando el UUID del propietario. Las rutas privadas requieren sesión.
+- Asistente con borradores, diseños privados, revisiones, reconciliación, guardado explícito y resolución del conflicto mediante elección de versión. La biblioteca permite reabrir y descartar borradores, consultar el progreso real de proyectos y recuperar sus imágenes autorizadas.
+- `plan-project` obtiene un snapshot autorizado del borrador, verifica los bytes de los diseños confirmados y entrega su contexto a Gemini. Utiliza el parser existente y la API Files del proveedor cuando el agregado supera 12 MiB; intenta eliminar los archivos temporales al terminar.
+- `begin_project_planning`, `finish_project_planning` y `fail_project_planning` son RPC restringidas a service_role. Un lease de cinco minutos impide operaciones simultáneas y permite recuperar interrupciones. El commit transaccional crea los workers nuevos, tareas y dependencias y conserva el identificador del proyecto. Los reintentos de un plan ya confirmado devuelven su tablero.
+- La asignación prioriza coincidencia de habilidades, luego carga activa relativa a las horas disponibles y finalmente UUID. Solo miembros disponibles del proyecto son elegibles. El Kanban conserva las reglas existentes y muestra también el equipo del proyecto.
+- Las migraciones nuevas `20261222190000_inwu_draft_planning.sql` y `20261222190100_inwu_planning_worker_guard.sql` introducen el lease y protegen la pertenencia al equipo durante la generación. Las nueve migraciones anteriores permanecen intactas.
+
+| Validación local | Resultado |
+| --- | --- |
+| Frontend | 62/62. |
+| Regresión de análisis y contratos de planificación | 21/21 (19 anteriores y 2 nuevas). |
+| SQL | 5/5 suites, incluyendo rollback, lease obsoleto, recuperación y asignación. |
+| Concurrencia | 2/2 escenarios PostgreSQL; la integración HTTP también verifica generación simultánea. |
+| Integración HTTP | 3/3: borradores, Storage y planificación; Auth, PostgreSQL y Storage reales, respuesta de Gemini controlada. |
+| Chrome integral | Aprobado: registro, dos diseños, recarga, error real por falta de configuración de Gemini, generación con respuesta controlada, Kanban, progreso, cierre e inicio de sesión, reapertura y descarte de un segundo borrador. |
+| TypeScript y build | Aprobados; Vite avisa de un chunk mayor de 500 kB. |
+
+**Pendiente de validación externa:** configurar `GEMINI_API_KEY` exclusivamente en el Edge Runtime local y repetir una generación real con Gemini, incluida la ruta de archivos grandes. La clave no estaba configurada durante las pruebas. También queda pendiente la comprobación con correo confirmado mediante SMTP de producción. Los datos privados y las transacciones se verificaron de forma real. Los archivos temporales de Gemini tienen el ciclo de vida del proveedor si falla su eliminación; la reconciliación de Storage de InWU sigue siendo explícita.
+
+### Ejecutar y verificar
+
+1. Iniciar el stack local según [LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.md), aplicar `supabase migration up --local` y servir las tres Edge Functions con `supabase functions serve --no-verify-jwt`. Para probar Gemini, añadir su clave a un archivo privado fuera del repositorio y servir con `--env-file /ruta/privada/gemini.env`.
+2. En PowerShell, con las variables públicas locales de `.env.local`, ejecutar `npm.cmd run dev -- --host 127.0.0.1 --port 5173`.
+3. Abrir `http://127.0.0.1:5173`, registrar una cuenta, crear un proyecto, subir diseños, configurar el equipo y generar la planificación. Reabrir desde Proyectos y mover una tarea para comprobar dependencias y progreso. El acceso invitado permite la demo y puede vincularse desde Cuenta.
+4. Regresión reproducible: `npm.cmd run test:frontend`, `npm.cmd run build`, `node --experimental-transform-types --test supabase/tests/analysis.test.ts supabase/tests/planning_handler.test.ts`, los scripts HTTP existentes y `& .\supabase\tests\run_project_draft_api.ps1 -TestFile project_planning_api.test.mjs`. Con Vite y Edge Runtime activos, ejecutar también `& .\supabase\tests\run_project_draft_api.ps1 -TestFile mvp_browser.test.mjs`. Este último usa Chrome y un proveedor controlado dentro del navegador de prueba.
+
+Para producción se requieren revisión de las migraciones en un entorno aislado, configuración de Auth (SMTP, confirmaciones, URL y protección de invitados), variables públicas del frontend, secretos de Gemini en el servidor, comprobación de cuotas y tratamiento de imágenes por el proveedor y una regresión real previa al despliegue. No se ha conectado ni desplegado ningún proyecto remoto.
+
 ## Punto de partida
 
 - Identidad visual y biblioteca: `f62adad`.
@@ -102,7 +134,7 @@ Revalidación del 21 de diciembre de 2026 en la rama `feat/project-persistence`.
 
 La validación permitió registrar el bloque 4.4 en un commit independiente. Los tres documentos de estudio técnico se conservan como archivos locales fuera de ese commit. La integración con Gemini se verificó mediante pruebas de contrato con respuestas simuladas.
 
-## Pendientes para el próximo bloque
+## Pendientes históricos al cierre de 4.4
 
 1. Integrar la persistencia, gestión de revisiones, recuperación y previsualizaciones de imágenes privadas en el asistente y la biblioteca (4.5).
 2. Evaluar un mecanismo administrativo de reconciliación de sesiones perdidas y objetos tardíos. Actualmente se reconcilia manualmente.
@@ -156,7 +188,7 @@ Con Supabase local y las variables públicas configuradas según [LOCAL_DEVELOPM
 
 ## Bloque 4.5.3 · Storage privado en el asistente
 
-Implementado sobre `7e91749`, pendiente de aprobación.
+Implementado sobre `7e91749`, registrado en `ebad658`.
 
 - `projectDesigns.ts` gestiona reservas, SHA-256 para detectar duplicados, cargas secuenciales, eliminación física, reconciliación y reintentos explícitos. `useProjectDesigns.ts` conecta el estado con React. Las intenciones de reserva conservan únicamente su UUID en sessionStorage, asociado al proyecto y digest, para reintentar una respuesta perdida en la misma pestaña.
 - `projectDraftPersistence.ts` comparte un bloqueo entre guardado y operaciones de archivos. Consulta el borrador antes y después de cada lote; adopta la nueva revisión solamente si la información persistida coincide con la última versión conocida. Los conflictos y fallos de sincronización bloquean escrituras, conservando las modificaciones locales.

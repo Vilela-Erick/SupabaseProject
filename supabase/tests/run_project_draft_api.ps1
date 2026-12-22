@@ -1,5 +1,5 @@
 param(
-  [ValidateSet('project_draft_api.test.mjs', 'project_design_api.test.mjs', 'project_planning_api.test.mjs')]
+  [ValidateSet('project_draft_api.test.mjs', 'project_design_api.test.mjs', 'project_planning_api.test.mjs', 'mvp_browser.test.mjs')]
   [string]$TestFile = 'project_draft_api.test.mjs'
 )
 # Run the real Auth/PostgREST integration test from Windows against Ubuntu WSL.

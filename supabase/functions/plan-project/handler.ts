@@ -14,6 +14,27 @@ class Failure extends Error {
 }
 function json(body: unknown, status = 200) { return Response.json(body, { status, headers: cors }); }
 
+async function readRequest(incoming: Request): Promise<unknown> {
+  const reader = incoming.body?.getReader();
+  if (!reader) throw new Failure(400, "IW422", "Solicitud inválida.");
+  const decoder = new TextDecoder();
+  let text = "", size = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > 2048) throw new Failure(400, "IW422", "Solicitud inválida.");
+      text += decoder.decode(value, { stream: true });
+    }
+    return JSON.parse(text + decoder.decode());
+  } catch {
+    throw new Failure(400, "IW422", "Solicitud inválida.");
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
+
 async function uploadProviderFile(image: AnalysisImage, config: Config, request: typeof fetch, files: string[]) {
   const start = await request(google + "/upload/v1beta/files", {
     method: "POST", signal: AbortSignal.timeout(15000), headers: {
@@ -30,9 +51,18 @@ async function uploadProviderFile(image: AnalysisImage, config: Config, request:
     "X-Goog-Upload-Offset": "0", "X-Goog-Upload-Command": "upload, finalize", "Content-Type": image.mimeType,
   }, body: new Blob([new Uint8Array(image.bytes)]) });
   if (!uploaded.ok) throw new GeminiError(uploaded.status);
-  const { file } = await uploaded.json();
+  let { file } = await uploaded.json();
   if (!/^files\/[a-zA-Z0-9_-]+$/.test(file?.name)) throw new Error("Invalid provider file");
   files.push(file.name);
+  const name = file.name;
+  for (let attempt = 0; file.state === "PROCESSING" && attempt < 5; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    const status = await request(google + "/v1beta/" + name, {
+      headers: { "x-goog-api-key": config.geminiKey }, signal: AbortSignal.timeout(5000),
+    });
+    if (!status.ok) throw new GeminiError(status.status);
+    file = await status.json();
+  }
   if (file.state !== "ACTIVE" || typeof file.uri !== "string" || !file.uri.startsWith(google + "/v1beta/files/")) {
     throw new Error("Provider file not ready");
   }
@@ -67,11 +97,9 @@ export function createPlanningHandler(config: Config, request: typeof fetch = fe
       const user = await auth.json();
       if (user.role !== "authenticated" || !uuid.test(user.id)) throw new Failure(401, "IW401", "Sesión inválida.");
       if (Number(incoming.headers.get("content-length")) > 2048) throw new Failure(400, "IW422", "Solicitud inválida.");
-      const text = await incoming.text();
-      if (text.length > 2048) throw new Failure(400, "IW422", "Solicitud inválida.");
-      let body;
-      try { body = JSON.parse(text); } catch { throw new Failure(400, "IW422", "Solicitud inválida."); }
-      if (!body || typeof body.project_id !== "string" || !uuid.test(body.project_id) || !Number.isSafeInteger(body.expected_revision) || body.expected_revision < 1) {
+      const body = await readRequest(incoming) as { project_id?: unknown; expected_revision?: unknown } | null;
+      if (!body || typeof body.project_id !== "string" || !uuid.test(body.project_id) ||
+        typeof body.expected_revision !== "number" || !Number.isSafeInteger(body.expected_revision) || body.expected_revision < 1) {
         throw new Failure(400, "IW422", "Proyecto o revisión inválidos.");
       }
       scope = { p_owner: user.id, p_project: body.project_id };

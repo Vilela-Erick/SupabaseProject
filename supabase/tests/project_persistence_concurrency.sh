@@ -11,7 +11,11 @@ scratch="$(mktemp -d)"
 trap 'rm -rf -- "$scratch"' EXIT
 
 local_psql() {
-  docker exec -i "$container" psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 "$@"
+  if (( $# )); then
+    docker exec "$container" psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 "$@"
+  else
+    docker exec -i "$container" psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1
+  fi
 }
 
 local_psql <<'SQL'

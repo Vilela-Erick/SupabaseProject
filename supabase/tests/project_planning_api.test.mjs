@@ -58,6 +58,8 @@ test('real local Auth, private Storage and plan transactions; Gemini response in
     return data
   }
   try {
+    const unauthenticated = await fetch(url + '/functions/v1/plan-project', { method: 'POST', headers: { apikey: pub } })
+    assert.equal(unauthenticated.status, 401)
     const signup = ok(await a.auth.signUp({ email, password }))
     owner = signup.user.id
     if (!signup.session) ok(await admin.auth.admin.updateUserById(owner, { email_confirm: true }))
@@ -111,6 +113,17 @@ test('real local Auth, private Storage and plan transactions; Gemini response in
     await a.auth.signOut()
     ok(await a.auth.signInWithPassword({ email, password }))
     assert.equal(ok(await a.rpc('get_project_board', { p_project_id: project })).tasks[0].status, 'done')
+    const guestDraft = ok(await b.rpc('create_project_draft', { p_request_id: randomUUID(), p_title: 'Guest upgrade' }))
+    const guestEmail = 'guest-' + randomUUID() + '@example.com'
+    const linked = ok(await b.auth.updateUser({ email: guestEmail }))
+    assert.equal(linked.user.id, other)
+    assert.equal(linked.user.is_anonymous, false)
+    ok(await b.auth.updateUser({ password }))
+    ok(await b.auth.signOut())
+    assert.equal(ok(await b.auth.signInWithPassword({ email: guestEmail, password })).user.id, other)
+    const sameDraft = ok(await b.rpc('get_project_draft', { p_project_id: guestDraft.project.id }))
+    assert.equal(sameDraft.project.owner_id, other)
+    ok(await b.rpc('delete_project_draft', { p_project_id: guestDraft.project.id, p_expected_revision: sameDraft.project.revision }))
   } finally {
     // Remove only the fixtures created in this test, physical file first.
     if (design) ok(await admin.storage.from(bucket).remove([design.object_path]))
