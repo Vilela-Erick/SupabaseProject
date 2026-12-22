@@ -2,7 +2,7 @@ import { newProjectDraft, validateStep } from './projectDraft.ts'
 import type { ProjectDraft, WizardStep } from './projectDraft.ts'
 import { PersistenceError, sameUuid, toPersistenceError } from './services/persistenceClient.ts'
 import type { createDraftService } from './services/draftService.ts'
-import type { DraftResponse, DraftWizardStep, Revision, UpdateDraftArgs } from './services/persistenceTypes.ts'
+import type { DraftResponse, DraftWizardStep, ProjectDesignRow, Revision, UpdateDraftArgs } from './services/persistenceTypes.ts'
 
 export type DraftLocation = { kind: 'new' } | { kind: 'request' | 'draft'; id: string }
 export type WizardSaveStatus = 'local' | 'loading' | 'dirty' | 'saving' | 'saved' | 'error' | 'conflict'
@@ -16,6 +16,9 @@ export type WizardDraftState = {
   step: WizardStep
   visited: WizardStep
   reference: DraftReference | null
+  designRows: ProjectDesignRow[]
+  storageBusy: boolean
+  storageSyncRequired: boolean
   status: WizardSaveStatus
   ready: boolean
   errors: string[]
@@ -106,6 +109,7 @@ export function createWizardDraftSession(options: {
   let location = options.persistent ? options.location : { kind: 'new' } as DraftLocation
   let state: WizardDraftState = {
     draft: newProjectDraft(), step: 0, visited: 0, reference: null,
+    designRows: [], storageBusy: false, storageSyncRequired: false,
     status: options.persistent ? (location.kind === 'new' ? 'dirty' : 'loading') : 'local',
     ready: !options.persistent || location.kind === 'new',
     errors: [], error: null,
@@ -131,6 +135,7 @@ export function createWizardDraftSession(options: {
     saved = fingerprint(canonical, step)
     change({
       draft: canonical, step, visited: step, reference: { id: response.project.id, revision: response.project.revision },
+      designRows: response.designs, storageSyncRequired: false,
       ready: true, status: response.project.discard_revision === null ? 'saved' : 'conflict',
       error: response.project.discard_revision === null ? null : discardError(), errors: [],
     })
@@ -163,13 +168,13 @@ export function createWizardDraftSession(options: {
     const dirty = fingerprint(draft, state.step) !== saved
     change({
       draft, errors: [],
-      status: !options.persistent ? 'local' : busy || state.status === 'conflict' ? state.status : dirty ? 'dirty' : 'saved',
-      error: busy || state.status === 'conflict' ? state.error : null,
+      status: !options.persistent ? 'local' : busy || state.status === 'conflict' || state.storageSyncRequired ? state.status : dirty ? 'dirty' : 'saved',
+      error: busy || state.status === 'conflict' || state.storageSyncRequired ? state.error : null,
     })
   }
 
   async function persist(target: WizardStep = state.step): Promise<boolean> {
-    if (busy || !state.ready || state.status === 'conflict' || !options.persistent) return false
+    if (busy || !state.ready || state.status === 'conflict' || state.storageSyncRequired || !options.persistent) return false
     const errors = validateInformation(state.draft)
     if (errors.length) {
       change({ errors })
@@ -208,6 +213,7 @@ export function createWizardDraftSession(options: {
       }
       changeLocation({ kind: 'draft', id: reference.id })
       saved = canonicalFingerprint
+      change({ designRows: response.designs })
       // A retried create can return a previous write or a newer version.
       // Do not overwrite the form with that result or automatically save again.
       if (!previous.reference && canonicalFingerprint !== sentFingerprint) {
@@ -241,6 +247,67 @@ export function createWizardDraftSession(options: {
     }
   }
 
+  // Storage owns its own transactions. Adopt its new revision only when
+  // the persisted form still matches our last acknowledged server snapshot.
+  function syncDesignSnapshot(response: DraftResponse) {
+    if (!state.reference || !sameUuid(response.project.id, state.reference.id)) {
+      throw new PersistenceError('protocol', 'El servidor devolvió otro borrador.', 'INVALID_RESPONSE')
+    }
+    if (response.project.revision < state.reference.revision) {
+      throw new PersistenceError('protocol', 'La revisión recibida es anterior a la conocida.', 'INVALID_RESPONSE')
+    }
+    const canonical = fingerprint(restoreDraft(response), fromBackendStep(response.project.wizard_step))
+    if (response.project.discard_revision !== null || canonical !== saved) {
+      const error = response.project.discard_revision !== null ? discardError() :
+        new PersistenceError('conflict', 'La información guardada cambió mientras se gestionaban los diseños.', 'IW409',
+          undefined, { reason: 'revision_conflict', current_revision: response.project.revision })
+      change({ designRows: response.designs, status: 'conflict', error, storageSyncRequired: false })
+      throw error
+    }
+    change({
+      reference: { id: response.project.id, revision: response.project.revision },
+      designRows: response.designs, storageSyncRequired: false,
+      status: fingerprint(state.draft, state.step) === saved ? 'saved' : 'dirty',
+      error: null,
+    })
+  }
+
+  async function runDesignOperation<T>(action?: (context: { projectId: string; designs: ProjectDesignRow[] }) => Promise<T>): Promise<T | undefined> {
+    if (!options.persistent || !state.reference || !state.ready || busy || state.status === 'conflict') {
+      throw new PersistenceError('conflict', 'El borrador todavía no está disponible para gestionar diseños.', 'DESIGN_BUSY')
+    }
+    busy = true
+    const projectId = state.reference.id
+    change({ storageBusy: true })
+    let started = false
+    async function refresh() {
+      try {
+        syncDesignSnapshot(await options.transport.get({ p_project_id: projectId }))
+      } catch (error) {
+        const normalized = toPersistenceError(error)
+        if (state.status !== 'conflict') {
+          change({ storageSyncRequired: true, status: 'error',
+            error: new PersistenceError(normalized.kind, 'No se pudo sincronizar la revisión del borrador. Actualiza los diseños antes de guardar.', normalized.code, normalized.status) })
+        }
+        throw normalized
+      }
+    }
+    try {
+      await refresh()
+      if (!action) return
+      started = true
+      return await action({ projectId, designs: [...state.designRows] })
+    } finally {
+      try {
+        // Even an interrupted or rejected mutation may have changed metadata.
+        if (started) await refresh()
+      } finally {
+        busy = false
+        change({ storageBusy: false })
+      }
+    }
+  }
+
   function localStep(target: WizardStep) {
     change({
       step: target, visited: Math.max(state.visited, target) as WizardStep, errors: [],
@@ -249,13 +316,19 @@ export function createWizardDraftSession(options: {
     })
   }
 
-  async function goTo(target: WizardStep): Promise<boolean> {
+  async function goTo(target: WizardStep, hasUnconfirmedDesigns = false): Promise<boolean> {
     if (busy || !state.ready) return false
     if (target === state.step) return true
     if (target > state.step) {
+      if (options.persistent && target > 1 && (hasUnconfirmedDesigns || !state.designRows.length ||
+          state.designRows.some(design => design.upload_state !== 'ready'))) {
+        change({ errors: ['Añade al menos un diseño y confirma la persistencia de todos los archivos antes de continuar.'] })
+        return false
+      }
       // A restored step may be past the local-only image step. Validate the
       // steps actually traversed, and independently validate persisted fields.
       for (let index = options.persistent ? state.step : 0; index < target; index++) {
+        if (options.persistent && index === 1) continue
         const errors = validateStep(state.draft, index as WizardStep)
         if (errors.length) {
           if (!options.persistent) localStep(index as WizardStep)
@@ -278,6 +351,7 @@ export function createWizardDraftSession(options: {
   return {
     getSnapshot: () => state,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener) } },
-    load, edit, save: () => persist(), goTo,
+    load, edit, save: () => persist(), goTo, runDesignOperation,
+    refreshDesigns: () => runDesignOperation(),
   }
 }

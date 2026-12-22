@@ -29,5 +29,5 @@ export function useProjectDraft(initialLocation: DraftLocation) {
     return () => { active.current = false }
   }, [session])
 
-  return { ...state, setDraft: session.edit, save: session.save, goTo: session.goTo, reload: session.load }
+  return { ...state, session, setDraft: session.edit, save: session.save, goTo: session.goTo, reload: session.load }
 }

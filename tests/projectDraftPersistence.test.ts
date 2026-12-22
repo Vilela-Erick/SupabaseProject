@@ -3,7 +3,7 @@ import test from 'node:test'
 import { createWizardDraftSession, fromBackendStep, toBackendStep, wizardDraftHash } from '../src/projectDraftPersistence.ts'
 import type { DraftLocation } from '../src/projectDraftPersistence.ts'
 import type { ProjectDraft } from '../src/projectDraft.ts'
-import type { CreateDraftArgs, DraftResponse, UpdateDraftArgs } from '../src/services/persistenceTypes.ts'
+import type { CreateDraftArgs, DraftResponse, ProjectDesignRow, UpdateDraftArgs } from '../src/services/persistenceTypes.ts'
 import { PersistenceError } from '../src/services/persistenceClient.ts'
 
 const projectId = '11111111-1111-4111-8111-111111111111'
@@ -13,6 +13,14 @@ const memberId = '44444444-4444-4444-8444-444444444444'
 const workerId = '55555555-5555-4555-8555-555555555555'
 const date = '2026-12-22T00:00:00Z'
 const localFile = new File(['local'], 'design.png', { type: 'image/png' })
+const readyDesign: ProjectDesignRow = {
+  id: '66666666-6666-4666-8666-666666666666', project_id: projectId, owner_id: ownerId,
+  upload_request_id: '77777777-7777-4777-8777-777777777777', position: 0,
+  original_name: 'design.png', content_type: 'image/png', byte_size: localFile.size, sha256: 'a'.repeat(64),
+  object_path: ownerId + '/' + projectId + '/design.png', upload_state: 'ready', created_at: date, updated_at: date,
+  confirmed_at: date, deleted_at: null, reservation_expires_at: date,
+  lease_token: null, lease_until: null, lease_kind: null, purge_after: null,
+}
 const info = { name: 'InWU', description: 'Descripción', objective: 'Objetivo', technologies: ['React', 'Supabase'] }
 const team: ProjectDraft['members'] = [
   { id: memberId, workerId, name: 'Ana', skills: ['frontend', 'qa'], availability: '24' },
@@ -68,7 +76,8 @@ function setup() {
       updates.push(args)
       assert.ok(stored)
       if (stored.project.revision !== args.p_expected_revision) throw revisionConflict(stored.project.revision)
-      stored = response(args, stored.project.revision + 1)
+      const designs = stored.designs
+      stored = { ...response(args, stored.project.revision + 1), designs }
       return structuredClone(stored)
     },
     async findByRequest(id: string) {
@@ -88,6 +97,9 @@ function setup() {
     get stored() { return stored },
     get generatedIds() { return generatedIds },
     externalChange() { assert.ok(stored); stored.project.revision++; stored.project.title = 'Servidor' },
+    async confirmDesign(controller: ReturnType<typeof createWizardDraftSession>) {
+      await controller.runDesignOperation(async () => { assert.ok(stored); stored.designs = [readyDesign]; stored.project.revision += 2 })
+    },
   }
 }
 
@@ -203,37 +215,38 @@ test('advancing, updating team and reloading restores authoritative metadata and
   const api = setup(), session = api.session()
   session.edit(d => ({ ...d, ...info }))
   await session.goTo(1)
-  session.edit(d => ({ ...d, designs: [localFile] }))
+  await api.confirmDesign(session)
   await session.goTo(2)
   session.edit(d => ({ ...d, members: team }))
   assert.equal(await session.goTo(3), true)
-  assert.equal(api.updates[0].p_expected_revision, 1)
-  assert.equal(api.updates[1].p_expected_revision, 2)
+  assert.equal(api.updates[0].p_expected_revision, 3)
+  assert.equal(api.updates[1].p_expected_revision, 4)
   assert.deepEqual(api.updates[1].p_members, [{ id: memberId, worker_id: workerId, name: 'Ana', skills: ['frontend', 'qa'], availability_hours: 24 }])
   assert.equal(api.stored?.project.wizard_step, 4)
-  assert.deepEqual(session.getSnapshot().draft.designs, [localFile])
+  assert.deepEqual(session.getSnapshot().designRows, [readyDesign])
   const restored = api.session({ kind: 'draft', id: projectId })
   await restored.load()
   assert.equal(restored.getSnapshot().step, 3)
   assert.deepEqual(restored.getSnapshot().draft.technologies, info.technologies)
   assert.deepEqual(restored.getSnapshot().draft.members, team)
   assert.deepEqual(restored.getSnapshot().draft.designs, [])
-  assert.equal(restored.getSnapshot().reference?.revision, 3)
-  assert.equal(await restored.save(), true, 'local files do not block saving metadata')
-  assert.equal(api.updates.at(-1)?.p_expected_revision, 3)
+  assert.equal(restored.getSnapshot().reference?.revision, 5)
+  assert.deepEqual(restored.getSnapshot().designRows, [readyDesign])
+  assert.equal(await restored.save(), true, 'persisted designs do not require local files')
+  assert.equal(api.updates.at(-1)?.p_expected_revision, 5)
 })
 
-test('backward navigation saves the step and keeps local data and image selections', async () => {
+test('backward navigation saves the step and keeps local data and persisted designs', async () => {
   const api = setup(), session = api.session()
   session.edit(d => ({ ...d, ...info }))
   await session.goTo(1)
-  session.edit(d => ({ ...d, designs: [localFile] }))
+  await api.confirmDesign(session)
   await session.goTo(2)
   session.edit(d => ({ ...d, members: team }))
   assert.equal(await session.goTo(1), true)
   assert.equal(session.getSnapshot().step, 1)
   assert.deepEqual(session.getSnapshot().draft.members, team)
-  assert.deepEqual(session.getSnapshot().draft.designs, [localFile])
+  assert.deepEqual(session.getSnapshot().designRows, [readyDesign])
   assert.equal(api.stored?.project.wizard_step, 2)
 })
 
@@ -241,7 +254,7 @@ test('incomplete team can navigate backward without sending invalid metadata', a
   const api = setup(), session = api.session()
   session.edit(d => ({ ...d, ...info }))
   await session.goTo(1)
-  session.edit(d => ({ ...d, designs: [localFile] }))
+  await api.confirmDesign(session)
   await session.goTo(2)
   const before = api.updates.length
   session.edit(d => ({ ...d, members: [{ ...team[0], name: '' }] }))
@@ -251,17 +264,18 @@ test('incomplete team can navigate backward without sending invalid metadata', a
   assert.equal(session.getSnapshot().status, 'dirty')
 })
 
-test('network failure on update does not advance or change revision, retains edits and files', async () => {
+test('network failure on update does not advance or change revision, retains edits and designs', async () => {
   const api = setup(), session = api.session()
   session.edit(d => ({ ...d, ...info }))
   await session.goTo(1)
-  session.edit(d => ({ ...d, designs: [localFile], description: 'Sin guardar' }))
+  await api.confirmDesign(session)
+  session.edit(d => ({ ...d, description: 'Sin guardar' }))
   api.transport.update = async () => { throw networkError() }
   assert.equal(await session.goTo(2), false)
   assert.equal(session.getSnapshot().step, 1)
-  assert.equal(session.getSnapshot().reference?.revision, 1)
+  assert.equal(session.getSnapshot().reference?.revision, 3)
   assert.equal(session.getSnapshot().draft.description, 'Sin guardar')
-  assert.deepEqual(session.getSnapshot().draft.designs, [localFile])
+  assert.deepEqual(session.getSnapshot().designRows, [readyDesign])
   assert.equal(session.getSnapshot().status, 'error')
 })
 

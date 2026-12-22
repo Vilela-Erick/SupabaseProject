@@ -132,7 +132,7 @@ Código completo, operaciones, decisiones y limitaciones en [PROJECT_PERSISTENCE
 
 ## Bloque 4.5.2 · Persistencia del asistente
 
-Implementado sobre `6739600`, aprobado y registrado después de comprobar el asistente manualmente con Supabase local.
+Implementado sobre `6739600`, aprobado y registrado en `7e91749` después de comprobar el asistente manualmente con Supabase local.
 
 - `projectDraftPersistence.ts` controla la sesión del borrador, los pasos 0–3/1–4, las revisiones, los estados y el bloqueo de escrituras simultáneas. `useProjectDraft.ts` lo integra con React.
 - El avance y Guardar borrador validan y guardan la información, tecnologías, integrantes y paso. El retroceso conserva el formulario y guarda el paso si es válido; los datos incompletos o un error conservan la posición local como cambio sin guardar.
@@ -153,3 +153,29 @@ Implementado sobre `6739600`, aprobado y registrado después de comprobar el asi
 ### Verificación manual
 
 Con Supabase local y las variables públicas configuradas según [LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.md), ejecuta `npm.cmd run dev`. Abre `#/analizar`, introduce un nombre y tecnologías, pulsa Continuar, selecciona una imagen local, completa Equipo y guarda. Recarga el navegador en la ruta de borrador y comprueba el paso, la revisión y los datos recuperados. Guarda la URL para reabrirlo desde la misma sesión. Los archivos locales requieren seleccionarse de nuevo. El bloque 4.5.3 integrará Storage con las vistas.
+
+## Bloque 4.5.3 · Storage privado en el asistente
+
+Implementado sobre `7e91749`, pendiente de aprobación.
+
+- `projectDesigns.ts` gestiona reservas, SHA-256 para detectar duplicados, cargas secuenciales, eliminación física, reconciliación y reintentos explícitos. `useProjectDesigns.ts` conecta el estado con React. Las intenciones de reserva conservan únicamente su UUID en sessionStorage, asociado al proyecto y digest, para reintentar una respuesta perdida en la misma pestaña.
+- `projectDraftPersistence.ts` comparte un bloqueo entre guardado y operaciones de archivos. Consulta el borrador antes y después de cada lote; adopta la nueva revisión solamente si la información persistida coincide con la última versión conocida. Los conflictos y fallos de sincronización bloquean escrituras, conservando las modificaciones locales.
+- `ProjectDesignsStep.tsx` presenta estados individuales, selección y arrastre, eliminación y recuperación. Las tarjetas de Diseños y Revisión usan las filas de PostgreSQL; `designPreview.ts` descarga con la sesión existente y revoca Object URLs, incluso cuando una descarga termina después de desmontar.
+- Para avanzar desde Diseños se requiere al menos una imagen confirmada y que todas las operaciones estén resueltas. Los archivos pendientes tras recarga se pueden reconciliar o volver a seleccionar con los metadatos originales. El modo demo conserva su selección local.
+
+| Comprobación | Resultado |
+| --- | --- |
+| Pruebas frontend | 60/60 aprobadas (19 nuevas en este bloque). |
+| Regresión del análisis | 19/19 aprobadas. |
+| Migraciones | 9/9 aplicadas. |
+| SQL y concurrencia | 4/4 suites y 2/2 escenarios aprobados. |
+| Integración HTTP de borradores y Storage | 2/2 aprobadas. |
+| TypeScript de aplicación y suites | Aprobado. |
+| Build de producción local | Aprobado, con advertencia de Vite por chunk superior a 500 kB. |
+| Prueba real en Chrome con Supabase local | Aprobada: dos PNG por selector/arrastre, duplicado rechazado, revisión y recarga con previsualizaciones autenticadas, eliminación de una imagen, descarga posterior denegada y revisión 12. Diseño y usuario temporales eliminados. |
+
+### Verificación manual
+
+Con Supabase local, Edge Runtime y las variables públicas configuradas, ejecuta `npm.cmd run dev`. Abre `#/analizar`, continúa con un nombre de proyecto, selecciona dos imágenes y espera el estado Guardado. Avanza a Revisión, recarga la ruta del borrador y verifica las previsualizaciones. Regresa a Diseños, elimina una imagen y verifica el recuento y la revisión actualizados.
+
+Las reservas interrumpidas conservan la protección temporal del backend; los reintentos pueden requerir esperar el vencimiento del lease y la cuarentena. La detección de duplicados cubre el formulario, las filas recuperadas y los reintentos de una pestaña. Dos sesiones independientes que reservan simultáneamente el mismo contenido todavía pueden crear dos registros distintos, ya que el backend aplica unicidad por solicitud y posición. La resolución avanzada de conflictos, la biblioteca de borradores y la planificación con IA corresponden a los bloques posteriores.

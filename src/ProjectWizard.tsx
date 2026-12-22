@@ -3,6 +3,9 @@ import type { Dispatch, SetStateAction } from 'react'
 import { ArrowLeft, ArrowRight, Plus, X } from 'lucide-react'
 import { isDemo } from './api'
 import { useProjectDraft } from './useProjectDraft'
+import { useProjectDesigns } from './useProjectDesigns'
+import { PrivateDesignCard, ProjectDesignsStep } from './ProjectDesignsStep'
+import type { DesignEntry } from './projectDesigns'
 import type { DraftLocation, WizardSaveStatus } from './projectDraftPersistence'
 import { imageTypes, skills, skillLabels } from './contract'
 import type { Worker } from './contract'
@@ -201,7 +204,7 @@ function TeamStep({ draft, setDraft, workers }: DraftProps & { workers: Worker[]
   )
 }
 
-function ReviewStep({ draft, onEdit }: { draft: ProjectDraft; onEdit: (step: WizardStep) => void }) {
+function ReviewStep({ draft, designs, onEdit }: { draft: ProjectDraft; designs: DesignEntry[]; onEdit: (step: WizardStep) => void }) {
   return (
     <div className="wizard-review">
       <section className="wizard-review-section">
@@ -214,8 +217,13 @@ function ReviewStep({ draft, onEdit }: { draft: ProjectDraft; onEdit: (step: Wiz
         </dl>
       </section>
       <section className="wizard-review-section">
-        <header><h3>02 · Diseños locales ({draft.designs.length})</h3><button type="button" className="button button-small" onClick={() => onEdit(1)}>Editar diseños</button></header>
-        <ul className="wizard-design-grid">{draft.designs.map(file => <DesignCard key={fileKey(file)} file={file} />)}</ul>
+        <header><h3>02 · {isDemo ? 'Diseños locales' : 'Diseños'} ({isDemo ? draft.designs.length : designs.filter(entry => entry.phase === 'saved').length})</h3><button type="button" className="button button-small" onClick={() => onEdit(1)}>Editar diseños</button></header>
+        {isDemo
+          ? <ul className="wizard-design-grid">{draft.designs.map(file => <DesignCard key={fileKey(file)} file={file} />)}</ul>
+          : designs.length
+            ? <ul className="wizard-design-grid">{designs.map(entry => <PrivateDesignCard key={entry.requestId} entry={entry} />)}</ul>
+            : <p className="wizard-empty">Sin diseños confirmados.</p>}
+        {!isDemo && designs.some(entry => entry.phase !== 'saved') && <p className="field-hint">Hay diseños pendientes. Regresa a Diseños para completar sus operaciones.</p>}
       </section>
       <section className="wizard-review-section">
         <header><h3>03 · Equipo ({draft.members.length})</h3><button type="button" className="button button-small" onClick={() => onEdit(2)}>Editar equipo</button></header>
@@ -228,10 +236,10 @@ function ReviewStep({ draft, onEdit }: { draft: ProjectDraft; onEdit: (step: Wiz
         <h3>Integración de planificación pendiente</h3>
         <p>{isDemo
           ? 'Estás en modo local. Puedes explorar el tablero de ejemplo desde el flujo anterior.'
-          : 'La planificación definitiva desde el borrador estará disponible después de integrar los diseños privados. Puedes utilizar el análisis rápido de una imagen por separado.'}</p>
+          : 'La planificación definitiva desde el borrador todavía está pendiente. Puedes utilizar el análisis rápido de una imagen por separado.'}</p>
         <p>{isDemo
           ? 'Los datos y archivos seleccionados permanecen durante esta sesión del asistente.'
-          : 'Los archivos seleccionados son locales y se pierden al recargar. El guardado incluye información, tecnologías, integrantes y paso actual.'}</p>
+          : 'Los diseños confirmados se guardan en Storage privado y se recuperan al reabrir el borrador.'}</p>
         <a className="wizard-text-link" href="#/analizar/imagen">Abrir análisis de una imagen y demo <ArrowRight size={15} aria-hidden="true" /></a>
       </aside>
     </div>
@@ -250,9 +258,10 @@ const saveLabels: Record<WizardSaveStatus, string> = {
 
 export function ProjectWizard({ workers, location }: { workers: Worker[]; location: DraftLocation }) {
   const wizard = useProjectDraft(location)
+  const designs = useProjectDesigns(wizard.session)
   const { draft, setDraft, step, visited, errors, status, ready, error, reference } = wizard
   const heading = useRef<HTMLHeadingElement>(null)
-  const busy = status === 'loading' || status === 'saving'
+  const busy = status === 'loading' || status === 'saving' || designs.busy
   const conflict = status === 'conflict'
   const errorMessage = error?.reason === 'revision_conflict'
     ? 'El borrador cambió desde tu última lectura. Conservamos tus cambios locales.'
@@ -264,7 +273,7 @@ export function ProjectWizard({ workers, location }: { workers: Worker[]; locati
   }, [step, ready])
 
   function goTo(target: WizardStep) {
-    void wizard.goTo(target)
+    void wizard.goTo(target, designs.unconfirmed)
   }
 
   function reloadSaved() {
@@ -295,21 +304,22 @@ export function ProjectWizard({ workers, location }: { workers: Worker[]; locati
         </header>
         {!isDemo && <div className="wizard-persistence">
           <div className={`wizard-save-status wizard-save-${status}`} role="status" aria-live="polite">
-            <span className="wizard-save-dot" aria-hidden="true" /> {status === 'error' && !ready ? 'Error al cargar borrador' : saveLabels[status]}
+            <span className="wizard-save-dot" aria-hidden="true" /> {designs.busy ? 'Sincronizando diseños…' : status === 'error' && !ready ? 'Error al cargar borrador' : status === 'saved' && designs.unconfirmed ? 'Información guardada · diseños pendientes' : saveLabels[status]}
             {reference && <small>Rev. {reference.revision}</small>}
           </div>
-          {ready && <button type="button" className="button button-small" disabled={busy || conflict} onClick={() => void wizard.save()}>Guardar borrador</button>}
+          {ready && <button type="button" className="button button-small" disabled={busy || conflict || wizard.storageSyncRequired} onClick={() => void wizard.save()}>Guardar borrador</button>}
         </div>}
         {status === 'loading' && <Loading>Cargando borrador…</Loading>}
         {ready && status !== 'loading' && <fieldset className="wizard-step-content" disabled={busy}>
           {step === 0 && <InformationStep draft={draft} setDraft={setDraft} />}
-          {step === 1 && <DesignsStep draft={draft} setDraft={setDraft} />}
+          {step === 1 && (isDemo ? <DesignsStep draft={draft} setDraft={setDraft} /> : <ProjectDesignsStep designs={designs} blocked={conflict} />)}
           {step === 2 && <TeamStep draft={draft} setDraft={setDraft} workers={workers} />}
-          {step === 3 && <ReviewStep draft={draft} onEdit={goTo} />}
+          {step === 3 && <ReviewStep draft={draft} designs={designs.entries} onEdit={goTo} />}
         </fieldset>}
         {errors.length > 0 && <ErrorNotice><ul className="wizard-errors">{errors.map((issue, index) => <li key={index}>{issue}</li>)}</ul></ErrorNotice>}
         {error && <ErrorNotice retry={!ready ? () => void wizard.reload() : undefined}>
           {errorMessage}
+          {wizard.storageSyncRequired && <button type="button" className="button button-small" disabled={busy} onClick={() => void designs.refresh()}>Actualizar diseños</button>}
           {conflict && <div className="wizard-conflict-actions">
             <p>Revisa o copia tus cambios antes de cargar la versión guardada.</p>
             <button type="button" className="button button-small" disabled={busy} onClick={reloadSaved}>Cargar versión guardada</button>
@@ -321,7 +331,7 @@ export function ProjectWizard({ workers, location }: { workers: Worker[]; locati
             : <a className="button button-ghost" href="#/proyectos"><ArrowLeft size={17} aria-hidden="true" /> Proyectos</a>}
           {step === 3
             ? <button type="button" className="button button-primary" disabled aria-describedby="planning-note">Generar planificación <ArrowRight size={17} aria-hidden="true" /></button>
-            : <button type="button" className="button button-primary" disabled={busy || conflict} onClick={() => goTo((step + 1) as WizardStep)}>Continuar <ArrowRight size={17} aria-hidden="true" /></button>}
+            : <button type="button" className="button button-primary" disabled={busy || conflict || wizard.storageSyncRequired || (!isDemo && step >= 1 && designs.unconfirmed)} onClick={() => goTo((step + 1) as WizardStep)}>Continuar <ArrowRight size={17} aria-hidden="true" /></button>}
         </footer>}
       </section>
     </div>
