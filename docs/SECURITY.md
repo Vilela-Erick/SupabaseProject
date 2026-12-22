@@ -21,20 +21,22 @@ La lectura `get_project_draft` es invocadora y aplica las políticas vigentes. L
 
 Cada RPC obtiene la identidad de `auth.uid()` y las modificaciones bloquean la fila del borrador propio antes de comprobar la revisión. El guardado valida todos los datos de las listas, verifica expresamente la pertenencia de los trabajadores, y ejecuta las operaciones bajo el bloqueo de la fila padre. Los helpers privados conservan seguridad invocadora y permisos de ejecución directos revocados. Las funciones fijan `search_path = ''` y califican las tablas por esquema. No se exponen identificadores ni detalles de filas ajenas en los errores de integridad.
 
-La eliminación queda bloqueada mientras exista cualquier metadato de diseño. Se conserva la relación restrictiva del esquema hasta que la futura operación coordine la limpieza mediante Storage API.
+La RPC de eliminación directa queda bloqueada mientras exista cualquier metadato de diseño. El descarte mediante la Edge Function coordina la limpieza física antes de purgar los registros.
 
-## Alcance del almacenamiento
+## Almacenamiento privado
 
-La tabla `project_designs` guarda exclusivamente metadatos, digest, ruta generada y estado. Las restricciones de la tabla validan los límites del modelo relacional. Los bytes reales se verificarán en el entorno confiable de la futura Edge Function; los archivos pendientes quedarán excluidos de cualquier generación basada en diseños.
+El bucket `inwu-project-designs` es privado, admite PNG, JPEG y WebP de hasta 5 MiB, y deniega escrituras directas al cliente. La política SELECT exige que la operación de Storage sea `storage.object.get_authenticated`, que los metadatos correspondan a `auth.uid()`, que la ruta sea exacta y que el diseño esté `ready`. Las operaciones de firma, listado, modificación y eliminación directa no reciben permiso. El bucket histórico `inwu-images` conserva sus políticas.
 
-El bucket histórico `inwu-images` y sus políticas permanecen vigentes. Las políticas del bucket permanente, la autorización de descargas, la reconciliación y las operaciones de eliminación de archivos pertenecen al siguiente bloque. Ningún test de este bloque carga o elimina archivos reales de Storage.
+La Edge Function valida cada token mediante Supabase Auth y obtiene el UUID de la sesión. Las RPC de servidor con `SECURITY DEFINER` permiten las mutaciones controladas aun con las tablas protegidas, fijan `search_path = ''`, bloquean la fila del proyecto propio y requieren que el diseño pertenezca a ese proyecto y propietario. Solo `service_role` puede ejecutarlas. La clave de servicio permanece en las variables del entorno Edge; los clientes y las respuestas reciben exclusivamente datos autorizados.
 
-Las futuras operaciones privilegiadas de Storage verificarán el propietario internamente y restringirán los permisos a las operaciones necesarias. Las credenciales privilegiadas se mantendrán en las Edge Functions y fuera de las variables públicas del frontend.
+El contenido se valida con SHA-256, longitud, extensión, firmas del contenedor y decodificación real en WASM con límites de recursos. El objeto se vuelve a leer antes de confirmarlo. Solamente la Edge Function puede solicitar confirmación, y PostgreSQL comprueba el lease y la existencia del objeto. Las reservas y los objetos en eliminación no se sirven por Storage. La recuperación y las cuarentenas se describen en [DESIGN_STORAGE.md](DESIGN_STORAGE.md).
 
 ## Pruebas del esquema
 
 `supabase/tests/project_persistence.sql` crea dos identidades anónimas, establece sus UUID bajo el rol autenticado y verifica que cada una vea exclusivamente sus filas. Comprueba privilegios de modificación y eliminación, acceso sin sesión, integridad de FK y privilegios de las funciones.
 
-`supabase/tests/project_persistence_concurrency.sh` ejecuta sesiones PostgreSQL independientes contra el contenedor local para verificar el límite de reservas activas y la detección de una revisión obsoleta. Las pruebas de aislamiento de archivos mediante Storage se realizarán después de implementar sus operaciones.
+`supabase/tests/project_persistence_concurrency.sh` ejecuta sesiones PostgreSQL independientes contra el contenedor local para verificar el límite de reservas activas y la detección de una revisión obsoleta. Las pruebas de aislamiento de archivos se ejecutan mediante Auth, Edge Runtime y Storage locales.
 
 `supabase/tests/project_draft_rpcs.sql` verifica transacciones, RLS, contratos, propietarios distintos, revisiones e idempotencia. `supabase/tests/project_draft_api.test.mjs` crea dos sesiones anónimas independientes mediante Supabase Auth local, realiza peticiones concurrentes por PostgREST y revierte o elimina sus fixtures locales. La clave privilegiada de prueba se usa únicamente para limpiar los usuarios de prueba y no se registra.
+
+supabase/tests/project_design_storage.sql verifica permisos de las RPC, existencia física antes de confirmar, leases vencidos, cuarentena y descarte. supabase/tests/project_design_api.test.mjs verifica cargas, descargas, reintentos y operaciones interrumpidas con dos sesiones independientes y un bucket real.

@@ -10,6 +10,7 @@ erDiagram
     AUTH_USERS ||--o{ WORKERS : propietario
     PROJECTS ||--o{ PROJECT_TECHNOLOGIES : tecnologias
     PROJECTS ||--o{ PROJECT_DESIGNS : disenos
+    PROJECT_DESIGNS ||--o| STORAGE_OBJECTS : ruta_logica
     PROJECTS ||--o{ PROJECT_MEMBERS : equipo
     WORKERS o|--o{ PROJECT_MEMBERS : identidad
     PROJECTS ||--o{ TASKS : tareas
@@ -27,6 +28,7 @@ erDiagram
         smallint wizard_step
         uuid draft_request_id
         bigint revision
+        bigint discard_revision
         timestamptz updated_at
     }
     PROJECT_TECHNOLOGIES {
@@ -48,6 +50,16 @@ erDiagram
         text upload_state
         timestamptz confirmed_at
         timestamptz deleted_at
+        timestamptz reservation_expires_at
+        uuid lease_token
+        text lease_kind
+        timestamptz lease_until
+        timestamptz purge_after
+    }
+    STORAGE_OBJECTS {
+        uuid id PK
+        text bucket_id
+        text name
     }
     PROJECT_MEMBERS {
         uuid id PK
@@ -90,12 +102,18 @@ La RPC de guardado comprueba la revisión esperada y actualiza la fila del proye
 ## Relaciones
 
 - Las tecnologías tienen nombre de 1–50 caracteres recortado y una restricción de unicidad insensible a mayúsculas por proyecto.
-- Los diseños reservan posiciones 0–4. El índice único parcial de las posiciones se aplica a `pending`, `ready` y `deleting`, por lo que dos peticiones no pueden ocupar simultáneamente la misma posición y existen como máximo cinco reservas activas. Un registro `deleted` libera su posición y conserva la ruta y el identificador de solicitud para una futura reconciliación.
-- El nombre del objeto se genera en PostgreSQL mediante propietario, proyecto, UUID del diseño y extensión derivada del MIME. Tamaño, MIME y estructura del digest SHA-256 están restringidos. Un digest almacenado es metadato; la futura Edge Function verificará los bytes reales.
-- El identificador de solicitud de una imagen es único por proyecto. Los estados `ready` y `deleted` requieren sus marcas temporales de confirmación o eliminación, respectivamente. Estos estados representan el modelo relacional; las operaciones de Storage se integrarán posteriormente.
-- La FK de los diseños restringe la eliminación del proyecto mientras exista una fila de diseño, para preservar las rutas necesarias durante la limpieza. El futuro proceso de eliminación deberá retirar los archivos mediante Storage API antes de purgar sus metadatos.
+- Los diseños reservan posiciones 0–4. El índice único parcial de las posiciones se aplica a `pending`, `ready` y `deleting`, por lo que dos peticiones no pueden ocupar simultáneamente la misma posición y existen como máximo cinco reservas activas. Un registro `deleted` libera su posición y conserva la ruta y el identificador de solicitud para reconciliación.
+- El nombre del objeto se genera en PostgreSQL mediante propietario, proyecto, UUID del diseño y extensión derivada del MIME. Tamaño, MIME y estructura del digest SHA-256 están restringidos. La Edge Function verifica el digest frente a los bytes reales antes de confirmar.
+- El identificador de solicitud de una imagen es único por proyecto. Los estados `ready` y `deleted` requieren sus marcas temporales de confirmación o eliminación, respectivamente. Las operaciones de Storage usan el lease y la comprobación física para cambiar estos estados.
+- La FK de los diseños restringe la eliminación del proyecto mientras exista una fila de diseño, para preservar las rutas necesarias durante la limpieza. El descarte coordinado retira los archivos mediante Storage API antes de purgar sus metadatos.
 - Los integrantes tienen nombre de 1–100 caracteres, habilidades válidas del enum existente y disponibilidad entera de 0–168 horas semanales. El nombre y las habilidades son específicos del proyecto. Un trabajador existente se vincula con su UUID y puede participar una sola vez por proyecto. Un integrante nuevo permanece con `worker_id = null`; su conversión en trabajador global será una operación explícita. La eliminación de un trabajador desvincula su UUID y conserva el perfil del proyecto.
 
 Las claves externas compuestas `(project_id, owner_id)` y `(worker_id, owner_id)` garantizan que todos los enlaces correspondan al mismo propietario, incluso bajo una futura operación privilegiada. Las restricciones e índices de `tasks`, `task_dependencies` y la asignación de trabajadores se preservan.
 
 Consúltese [SECURITY.md](SECURITY.md) para los permisos y [ARCHITECTURE.md](ARCHITECTURE.md) para las fases de integración.
+
+## Extensión de bloque 4.4
+
+Las migraciones `20261220094000`, `20261220094100` y `20261220094200` crean el bucket privado, restringen política de descarga y añaden coordinación y recuperación. `discard_revision` almacena la revisión al iniciar descarte y bloquea nuevas escrituras. `reservation_expires_at` vence a los treinta minutos. El conjunto `lease_token`, `lease_kind`, `lease_until` es nulo o completo para una operación de cinco minutos. `purge_after` señala el final de la cuarentena por escritura ambigua.
+
+La ruta `object_path` es una relación lógica con `storage.objects.name` en el bucket `inwu-project-designs`. No se introduce una FK al catálogo de Storage, pues la API de Storage controla su propio ciclo de vida. Las RPC comprobadoras exigen existencia o ausencia de la fila física según corresponda y la Edge Function verifica los bytes y la eliminación mediante API. Las transiciones observables actualizan el proyecto mediante su trigger de revisión existente. Véase [contrato de Storage](DESIGN_STORAGE.md).

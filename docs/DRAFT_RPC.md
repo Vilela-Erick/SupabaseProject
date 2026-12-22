@@ -80,7 +80,7 @@ El identificador permanece asociado al proyecto mientras exista la fila. Si se e
 
 ## Eliminación y seguridad
 
-`delete_project_draft` elimina únicamente un borrador propio, con la revisión vigente y sin filas de diseños. Las relaciones de integrantes y tecnologías se eliminan por cascada; los trabajadores registrados permanecen. Cualquier fila de `project_designs`, incluso un tombstone, bloquea la eliminación con `IW409` y `details.reason = "designs_associated"`, acompañado de la revisión actual. Así las rutas se conservan hasta que la integración de Storage permita coordinar su eliminación física.
+`delete_project_draft` elimina únicamente un borrador propio, con la revisión vigente y sin filas de diseños. Las relaciones de integrantes y tecnologías se eliminan por cascada; los trabajadores registrados permanecen. Cualquier fila de `project_designs`, incluso un tombstone, bloquea la eliminación con `IW409` y `details.reason = "designs_associated"`, acompañado de la revisión actual. Para borradores con diseños, el bloque 4.4 ofrece el descarte coordinado mediante la Edge Function project-designs. Véase [DESIGN_STORAGE.md](DESIGN_STORAGE.md).
 
 La lectura funciona bajo RLS con seguridad invocadora. Crear, actualizar y eliminar necesitan `SECURITY DEFINER` porque las tablas de escritura permanecen cerradas al cliente. Cada función verifica `auth.uid()`, fuerza `search_path = ''` y filtra por propietario. Los privilegios de ejecución quedan limitados a `authenticated`; los helpers son privados y carecen de permisos de ejecución para roles cliente. Las claves foráneas compuestas constituyen una restricción adicional en las asociaciones.
 
