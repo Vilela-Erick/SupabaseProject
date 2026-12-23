@@ -2,7 +2,7 @@
 
 ## Modelo de autorización
 
-La identidad continúa siendo el UUID de Supabase Auth. Las sesiones anónimas autenticadas utilizan el rol PostgreSQL `authenticated`. El propietario es `auth.uid()`; el rol `anon` corresponde a solicitudes sin una sesión de usuario.
+La identidad es el UUID de Supabase Auth. El frontend admite registro e inicio de sesión con correo y contraseña, persistencia de sesión y acceso invitado explícito. Una cuenta invitada puede vincular un correo conservando su UUID y sus recursos. Las sesiones anónimas autenticadas utilizan el rol PostgreSQL `authenticated`. El propietario es `auth.uid()`; el rol `anon` corresponde a solicitudes sin una sesión de usuario.
 
 | Entidad | Lectura de clientes | Mutación directa de clientes |
 | --- | --- | --- |
@@ -13,7 +13,7 @@ La identidad continúa siendo el UUID de Supabase Auth. Las sesiones anónimas a
 
 Cada tabla nueva habilita RLS, revoca privilegios heredados de `public`, `anon`, `authenticated` y `service_role` y concede exclusivamente `SELECT` a `authenticated`. Las políticas restringen las filas a `owner_id = (select auth.uid())`. Las claves externas compuestas limitan las relaciones a un solo propietario.
 
-La revisión y las fechas se actualizan mediante triggers con `search_path` vacío, funciones de seguridad invocadora en `inwu_private` y permisos de ejecución directa revocados. El trigger privado de desvinculación usa `SECURITY DEFINER` exclusivamente para incrementar la revisión de un borrador propio cuando se borra el trabajador mediante el flujo de Equipo. Valida el actor cuando hay un JWT, la relación y la desaparición del trabajador. Los roles cliente carecen de permiso para ejecutarlo directamente.
+La revisión y las fechas se actualizan mediante triggers con `search_path` vacío, funciones privadas y permisos de ejecución directa revocados. El trigger privado de desvinculación usa `SECURITY DEFINER` para incrementar la revisión de un borrador propio cuando se borra el trabajador mediante el flujo de Equipo. Valida el actor cuando hay un JWT, la relación y la desaparición del trabajador. Durante la planificación rechaza la desvinculación para proteger la composición del equipo. Los roles cliente carecen de permiso para ejecutarlo directamente.
 
 ## RPC de borradores
 
@@ -31,6 +31,12 @@ La Edge Function valida cada token mediante Supabase Auth y obtiene el UUID de l
 
 El contenido se valida con SHA-256, longitud, extensión, firmas del contenedor y decodificación real en WASM con límites de recursos. El objeto se vuelve a leer antes de confirmarlo. Solamente la Edge Function puede solicitar confirmación, y PostgreSQL comprueba el lease y la existencia del objeto. Las reservas y los objetos en eliminación no se sirven por Storage. La recuperación y las cuarentenas se describen en [DESIGN_STORAGE.md](DESIGN_STORAGE.md).
 
+## Planificación y proveedor de IA
+
+`plan-project` valida el JWT con Supabase Auth. Deriva el propietario y solicita el snapshot autorizado mediante `begin_project_planning`. Comprueba la longitud y el SHA-256 de cada diseño listo antes de enviar los datos y el contexto a Gemini desde el servidor. Los diseños se procesan externamente por el proveedor; en solicitudes de mayor tamaño se utilizan archivos temporales de Gemini y se intenta eliminarlos al finalizar.
+
+Las RPC `begin_project_planning`, `finish_project_planning` y `fail_project_planning` fijan `search_path = ''` y limitan la ejecución a `service_role`. Comprueban propietario, estado y revisión o token de lease según la operación. El parser rechaza respuestas con habilidades, referencias o dependencias inválidas, incluidos ciclos. La finalización atómica protege la identidad del proyecto y la integridad de tareas, integrantes y dependencias frente a fallos intermedios. Las pruebas automatizadas utilizan respuestas controladas del proveedor.
+
 ## Pruebas del esquema
 
 `supabase/tests/project_persistence.sql` crea dos identidades anónimas, establece sus UUID bajo el rol autenticado y verifica que cada una vea exclusivamente sus filas. Comprueba privilegios de modificación y eliminación, acceso sin sesión, integridad de FK y privilegios de las funciones.
@@ -39,4 +45,6 @@ El contenido se valida con SHA-256, longitud, extensión, firmas del contenedor 
 
 `supabase/tests/project_draft_rpcs.sql` verifica transacciones, RLS, contratos, propietarios distintos, revisiones e idempotencia. `supabase/tests/project_draft_api.test.mjs` crea dos sesiones anónimas independientes mediante Supabase Auth local, realiza peticiones concurrentes por PostgREST y revierte o elimina sus fixtures locales. La clave privilegiada de prueba se usa únicamente para limpiar los usuarios de prueba y no se registra.
 
-supabase/tests/project_design_storage.sql verifica permisos de las RPC, existencia física antes de confirmar, leases vencidos, cuarentena y descarte. supabase/tests/project_design_api.test.mjs verifica cargas, descargas, reintentos y operaciones interrumpidas con dos sesiones independientes y un bucket real.
+`supabase/tests/project_design_storage.sql` verifica permisos de las RPC, existencia física antes de confirmar, leases vencidos, cuarentena y descarte. `supabase/tests/project_design_api.test.mjs` verifica cargas, descargas, reintentos y operaciones interrumpidas con dos sesiones independientes y un bucket real.
+
+`supabase/tests/project_planning.sql` y `supabase/tests/project_planning_api.test.mjs` comprueban permisos de planificación, aislamiento, leases, rollback, asignaciones y transiciones del Kanban. La segunda suite utiliza Auth, Storage y PostgreSQL locales e inyecta una respuesta de Gemini. Las instrucciones de ejecución están en [LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.md#validation).

@@ -20,4 +20,4 @@ La Edge Function verifica la identidad de Auth, limita el tamaño, decodifica lo
 - Un fallo intermedio puede dejar una reserva o una eliminación recuperable. Se conserva el espacio ocupado hasta comprobar el estado físico.
 - Las descargas requieren sesión y el estado confirmado. La política de operación de Storage impide emitir URLs firmadas desde el cliente.
 - La expiración se evalúa al reconciliar. Los fallos que superen la cuarentena y la pérdida definitiva de una sesión requieren intervención administrativa futura. La limpieza automática podrá añadirse después de revisar esta fase.
-- El análisis anterior mantiene su bucket y este bloque termina antes de integrar el asistente.
+- El análisis anterior mantiene su bucket. La integración del asistente consume el protocolo mediante `designService` y el coordinador de borradores, conservando los estados de recuperación.

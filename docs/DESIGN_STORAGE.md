@@ -1,4 +1,4 @@
-# Contrato de Storage privado · Bloque 4.4
+# Contrato de Storage privado · InWU 2.0
 
 ## Acceso y operaciones
 
@@ -12,7 +12,7 @@ Las sesiones autenticadas, incluso las anónimas de Supabase Auth, llaman a `POS
 | `delete` | `design_id` | Fila `deleted` tras comprobar la ausencia del objeto. |
 | `delete_draft` | `expected_revision` | HTTP 200 con `project_id`, `deleted: true` y `revision`. HTTP 202 con `deleted: false, pending: true` si otro lote requiere recuperación. |
 
-Consultar mediante `get_project_draft` o la lectura RLS de `project_designs`. La segunda incluye tombstones y permite recuperar una operación cuyo resultado se perdió. Para previsualizar o descargar, usar `supabase.storage.from('inwu-project-designs').download(object_path)` con la sesión del propietario. La política admite únicamente la operación de descarga autenticada de Storage y exige estado `ready`. El frontend futuro puede crear una URL Blob temporal y liberarla al desmontar.
+Consultar mediante `get_project_draft` o la lectura RLS de `project_designs`. La segunda incluye tombstones y permite recuperar una operación cuyo resultado se perdió. Para previsualizar o descargar, `designService` usa `supabase.storage.from('inwu-project-designs').download(object_path)` con la sesión del propietario. La política admite únicamente la operación de descarga autenticada de Storage y exige estado `ready`. El frontend crea URLs Blob temporales y las libera cuando deja de utilizarlas.
 
 Las reservas ocupan una posición 0–4 desde su creación. Repetir el UUID de solicitud con los mismos datos devuelve el registro existente. Cambiar sus metadatos devuelve conflicto. Una reserva eliminada conserva su UUID y no se reactiva. Para otra imagen se requiere una nueva clave.
 
@@ -39,6 +39,6 @@ El límite de 5 MiB se aplica al bucket, a los metadatos SQL, al archivo multipa
 
 HTTP 400 indica entradas inválidas. HTTP 401 exige sesión. HTTP 404 corresponde a un borrador o diseño no disponible para el usuario. HTTP 409 indica conflicto, capacidad completa, lease activo, cuarentena o descarte en curso. Los conflictos de revisión devuelven `IW409` con `details` que incluye `reason: revision_conflict` y `current_revision`. HTTP 413 indica exceso de tamaño. HTTP 502 indica fallo de coordinación o de un servicio dependiente.
 
-La reconciliación es manual por diseño o por descarte de borrador. Se deben conservar las sesiones, los identificadores y los metadatos necesarios para reintentar. Una cuarentena temporal limita la carrera con solicitudes de Storage interrumpidas, pero PostgreSQL no puede cancelar una escritura física externa que supere el plazo. Los tombstones conservan las rutas mientras exista el proyecto y se pueden verificar otra vez. La comprobación periódica de objetos tardíos o reservas de sesiones perdidas requiere una operación administrativa futura. No existe tarea programada. La integración con el asistente corresponde al bloque 4.5.
+La reconciliación es explícita desde el asistente o por descarte de borrador. Se deben conservar las sesiones, los identificadores y los metadatos necesarios para reintentar. Una cuarentena temporal limita la carrera con solicitudes de Storage interrumpidas, pero PostgreSQL no puede cancelar una escritura física externa que supere el plazo. Los tombstones conservan las rutas mientras exista el proyecto y se pueden verificar otra vez. La comprobación periódica de objetos tardíos o reservas de sesiones perdidas requiere una operación administrativa futura; la recuperación actual se inicia desde la interfaz.
 
 Referencias de implementación: [descarga autenticada y permisos de Storage](https://supabase.com/docs/guides/storage/security/permissions) y [decodificación de imágenes en Edge Functions](https://supabase.com/docs/guides/functions/examples/image-manipulation).

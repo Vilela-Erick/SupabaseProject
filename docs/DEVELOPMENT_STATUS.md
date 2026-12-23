@@ -1,10 +1,12 @@
 # Estado de desarrollo de InWU 2.0
 
-**Actualizado:** 22 de diciembre de 2026.
+**Actualizado:** 23 de diciembre de 2026.
 
-## MVP integrado · estado actual
+## MVP integrado · release 2.0
 
-Rama `feat/project-persistence`. Storage del asistente registrado en `ebad658` y transición de planificación en `fb2189c`. Las once migraciones están aplicadas exclusivamente en Supabase local.
+El MVP fue desplegado en [inwu.vercel.app](https://inwu.vercel.app), con frontend en Vercel y backend en Supabase Cloud. El estado comunicado para la release confirma las once migraciones aplicadas y las tres Edge Functions activas. El 23 de diciembre se comprobó la disponibilidad pública del frontend mediante HTTP 200. La validación funcional registrada en este documento corresponde a la instancia local.
+
+Rama de implementación `feat/project-persistence`. Storage del asistente registrado en `ebad658`, transición de planificación en `fb2189c` e integración frontend en `0e2397d`.
 
 - Auth con correo y contraseña, sesión persistente, acceso invitado explícito y vinculación de correo conservando el UUID del propietario. Las rutas privadas requieren sesión.
 - Asistente con borradores, diseños privados, revisiones, reconciliación, guardado explícito y resolución del conflicto mediante elección de versión. La biblioteca permite reabrir y descartar borradores, consultar el progreso real de proyectos y recuperar sus imágenes autorizadas.
@@ -15,15 +17,15 @@ Rama `feat/project-persistence`. Storage del asistente registrado en `ebad658` y
 
 | Validación local | Resultado |
 | --- | --- |
-| Frontend | 63/63. |
-| Regresión de análisis y contratos de planificación | 21/21 (19 anteriores y 2 nuevas). |
+| Frontend | 63/63, repetida el 23 de diciembre. |
+| Regresión de análisis y contratos de planificación | 21/21 (19 anteriores y 2 nuevas), repetida el 23 de diciembre. |
 | SQL | 5/5 suites, incluyendo rollback, lease obsoleto, recuperación y asignación. |
 | Concurrencia | 2/2 escenarios PostgreSQL; la integración HTTP también verifica generación simultánea. |
 | Integración HTTP | 3/3: borradores, Storage y planificación; Auth, PostgreSQL y Storage reales, respuesta de Gemini controlada. |
 | Chrome integral | Aprobado: registro, dos diseños, recarga, error real por falta de configuración de Gemini, generación con respuesta controlada, Kanban, progreso, cierre e inicio de sesión, reapertura y descarte de un segundo borrador. |
-| TypeScript y build | Aprobados; Vite avisa de un chunk mayor de 500 kB. |
+| TypeScript y build | Aprobados, repetidos el 23 de diciembre; Vite avisa de un chunk mayor de 500 kB. |
 
-**Pendiente de validación externa:** configurar `GEMINI_API_KEY` exclusivamente en el Edge Runtime local y repetir una generación real con Gemini, incluida la ruta de archivos grandes. La clave no estaba configurada durante las pruebas. También queda pendiente la comprobación con correo confirmado mediante SMTP de producción. Los datos privados y las transacciones se verificaron de forma real. Los archivos temporales de Gemini tienen el ciclo de vida del proveedor si falla su eliminación; la reconciliación de Storage de InWU sigue siendo explícita.
+**Alcance de la evidencia:** la regresión local utilizó respuestas controladas de Gemini y comprobó el error real de configuración cuando faltaba la clave local. La generación mediante el proveedor real, la ruta de archivos grandes y la confirmación de correo mediante SMTP de producción requieren evidencia de pruebas externas independiente. Los datos privados y las transacciones se verificaron de forma real en local. Los archivos temporales de Gemini tienen el ciclo de vida del proveedor si falla su eliminación; la reconciliación de Storage de InWU sigue siendo explícita.
 
 ### Ejecutar y verificar
 
@@ -32,9 +34,9 @@ Rama `feat/project-persistence`. Storage del asistente registrado en `ebad658` y
 3. Abrir `http://127.0.0.1:5173`, registrar una cuenta, crear un proyecto, subir diseños, configurar el equipo y generar la planificación. Reabrir desde Proyectos y mover una tarea para comprobar dependencias y progreso. El acceso invitado permite la demo y puede vincularse desde Cuenta.
 4. Regresión reproducible: `npm.cmd run test:frontend`, `npm.cmd run build`, `node --experimental-transform-types --test supabase/tests/analysis.test.ts supabase/tests/planning_handler.test.ts`, los scripts HTTP existentes y `& .\supabase\tests\run_project_draft_api.ps1 -TestFile project_planning_api.test.mjs`. Con Vite y Edge Runtime activos, ejecutar también `& .\supabase\tests\run_project_draft_api.ps1 -TestFile mvp_browser.test.mjs`. Este último usa Chrome y un proveedor controlado dentro del navegador de prueba.
 
-Para producción se requieren revisión de las migraciones en un entorno aislado, configuración de Auth (SMTP, confirmaciones, URL y protección de invitados), variables públicas del frontend, secretos de Gemini en el servidor, comprobación de cuotas y tratamiento de imágenes por el proveedor y una regresión real previa al despliegue. No se ha conectado ni desplegado ningún proyecto remoto.
+Las instrucciones de desarrollo y futuras publicaciones se mantienen en [LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.md). La auditoría previa al despliegue verificó en modo lectura la compatibilidad de las migraciones con PostgreSQL 17.12 y los registros existentes. El procedimiento de release incluye respaldo de base y objetos, configuración de Auth, variables públicas del frontend, secretos del proveedor y verificaciones funcionales en producción.
 
-## Punto de partida
+## Punto de partida histórico
 
 - Identidad visual y biblioteca: `f62adad`.
 - Asistente de cuatro pasos (fase 3): `aad4168`.

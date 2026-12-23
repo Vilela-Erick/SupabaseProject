@@ -1,98 +1,159 @@
-# Entorno local de InWU 2.0
+# Development and deployment · InWU 2.0
 
-El entorno de pruebas utiliza Ubuntu en WSL 2, Docker Engine 29.9.3 y Supabase CLI 3.7.0. Los contenedores y sus datos son locales al proyecto `inwu`. La CLI se instaló en `~/.local/bin/supabase` sin sudo, desde la [versión oficial estable](https://github.com/supabase/cli/releases/tag/v3.7.0), con el SHA-256 publicado para Linux AMD64 verificado:
+## Requirements
 
-```text
-d2e87eaf79f96dce47c3fbfb116e0e83afdd8d4bc8c5ef83261d4eb074e6b3c1
-```
+- Node.js 24 and npm (the tests use Node's TypeScript transformation flag).
+- Docker Engine or Docker Desktop, with the daemon running.
+- [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started). The MVP was validated with CLI 3.7.0, Docker Engine 29.9.3, and Ubuntu WSL 2.
+- A Gemini API key for real AI generation. The controlled-provider tests and example board work independently of that key.
+- Google Chrome for the browser integration suite.
 
-## Iniciar
+Use an unlinked checkout for local integration tests. The supplied Windows test runner explicitly rejects a checkout linked to a remote Supabase project.
 
-Desde PowerShell, abre Ubuntu en el directorio del repositorio:
+## Start locally
 
-```powershell
-wsl.exe -d Ubuntu --cd /mnt/c/Users/LENOVO/Downloads/SupabaseProject
-```
-
-El repositorio compartido entre Windows y WSL utiliza `git config --local core.autocrlf true`, tal como se configuró al preparar el entorno. Los archivos SQL se leen directamente con PostgreSQL. Para ejecutar scripts de Bash versionados desde este checkout, se normaliza su salto de línea al leerlos.
-
-En Ubuntu:
+Clone the repository and install the frontend dependencies.
 
 ```bash
-export PATH="$HOME/.local/bin:$PATH"
-docker version
-supabase --version
-supabase start -x studio,logflare,vector,mailpit,imgproxy,supavisor
+git clone https://github.com/Vilela-Erick/SupabaseProject.git
+cd SupabaseProject
+npm ci
 ```
 
-Se excluyen servicios opcionales para reducir consumo de memoria. El entorno incluye PostgreSQL, Auth, Storage, PostgREST, Realtime y Edge Functions. La primera ejecución descarga las imágenes y aplica las migraciones versionadas.
-
-La API local usa el puerto 54321 y PostgreSQL el 54322. El entorno se ejecuta en WSL; las conexiones de desarrollo deben apuntar a esos servicios locales.
-
-## Detener o reiniciar
+Start Supabase from the repository root, in a terminal with Docker access.
 
 ```bash
-supabase stop
-supabase start -x studio,logflare,vector,mailpit,imgproxy,supavisor
+supabase start
+supabase migration up --local
 ```
 
-Este ciclo conserva los datos locales.
+For a lighter stack, the validated Windows/WSL setup used `supabase start -x studio,logflare,vector,mailpit,imgproxy,supavisor`. The database is available at port 54322 and the local API at port 54321. The migration history should contain the eleven versioned SQL migrations.
 
-Para recrear exclusivamente la base de datos de pruebas y volver a aplicar sus migraciones:
+On Windows, run the Supabase commands in Ubuntu WSL 2 from the mounted repository directory. For the existing test runner, install the CLI in `~/.local/bin/supabase` inside Ubuntu and make it available on the shell PATH. The runner assumes the Windows checkout is under a drive mounted at `/mnt/<drive>/`. The frontend commands can run in PowerShell using `npm.cmd`.
 
-```bash
-supabase db reset --local
-```
+## Environment variables
 
-El último comando descarta las modificaciones y datos de la base local. Ejecútalo únicamente cuando quieras reiniciar los datos de pruebas. El repositorio de desarrollo debe mantenerse sin vinculación a un proyecto remoto.
-
-## Frontend
-
-Para utilizar la API real durante el desarrollo, genera un archivo `.env.local` a partir de los valores públicos de la instancia local. En Ubuntu, puedes consultar solamente los valores necesarios:
+Copy the root [`.env.example`](../.env.example) to `.env.local`. Obtain the public local values with:
 
 ```bash
 supabase status -o env | grep -E '^(API_URL|PUBLISHABLE_KEY|ANON_KEY)='
 ```
 
-En `.env.local`:
+| Frontend variable | Local value |
+| --- | --- |
+| `VITE_SUPABASE_URL` | `http://127.0.0.1:54321` |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Local publishable key or legacy anon key |
 
-```dotenv
-VITE_SUPABASE_URL=http://127.0.0.1:54321
-VITE_SUPABASE_PUBLISHABLE_KEY=<clave pública de la instancia local>
-```
+Both values are public frontend configuration. With both empty, the frontend opens its browser-local demo. Set both to use persistent Supabase projects.
 
-El frontend utiliza solo la clave pública. Las credenciales privilegiadas corresponden al servidor local y quedan fuera del repositorio. Reinicia Vite después de modificar el archivo de entorno.
+For live AI planning, copy [`.env.example` for Edge Functions](../supabase/functions/.env.example) to `supabase/functions/.env`.
 
-## Validar las migraciones vigentes
+| Server variable | Purpose |
+| --- | --- |
+| `GEMINI_API_KEY` | Gemini API credential, required for live generation |
+| `GEMINI_MODEL` | Optional model override; code default is `gemini-3.5-flash-lite` |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Supabase-provided Edge Runtime configuration |
 
-Con el stack iniciado y el repositorio sin vincular a un proyecto remoto, aplica las migraciones pendientes exclusivamente a la base local:
+Actual environment files are ignored by Git. Keep the service-role and Gemini credentials exclusively in the server environment. Restart Vite or the Edge Runtime after changing its configuration.
+
+## Serve and build
+
+In a Supabase terminal, serve all three local Edge Functions. Their handlers validate the user's bearer token, as configured in `supabase/config.toml`.
 
 ```bash
-supabase migration up --local
+supabase functions serve --no-verify-jwt
 ```
 
-Consulta el historial y ejecuta las pruebas SQL dentro del contenedor local:
+The CLI loads the optional `supabase/functions/.env`; use `--env-file <path>` to explicitly select a private environment file.
+
+In another terminal:
 
 ```bash
-docker exec supabase_db_inwu psql -U postgres -d postgres \
-  -Atc 'select version from supabase_migrations.schema_migrations order by version'
-docker exec -i supabase_db_inwu psql -U postgres -d postgres \
-  -v ON_ERROR_STOP=1 < supabase/tests/board.sql
-docker exec -i supabase_db_inwu psql -U postgres -d postgres \
-  -v ON_ERROR_STOP=1 < supabase/tests/project_persistence.sql
-docker exec -i supabase_db_inwu psql -U postgres -d postgres \
-  -v ON_ERROR_STOP=1 < supabase/tests/project_draft_rpcs.sql
+npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
+```
+
+Open `http://127.0.0.1:5173`. To type-check and build:
+
+```bash
+npm run build
+npm run preview
+```
+
+`npm run build` runs `tsc --noEmit` followed by `vite build`. The compiled application is in `dist/`.
+
+## Validation
+
+### Frontend and analysis contracts
+
+```bash
+npm run test:frontend
+node --experimental-transform-types --test supabase/tests/analysis.test.ts supabase/tests/planning_handler.test.ts
+npm run build
+```
+
+These tests run without external services. The analysis and planning handler tests inject controlled responses from Gemini.
+
+### PostgreSQL and concurrency
+
+Run against the local `supabase_db_inwu` container, from a Bash terminal:
+
+```bash
+for suite in board project_persistence project_draft_rpcs project_design_storage project_planning; do
+  docker exec -i supabase_db_inwu psql -U postgres -d postgres \
+    -v ON_ERROR_STOP=1 < "supabase/tests/${suite}.sql" || exit 1
+done
 sed 's/\r$//' supabase/tests/project_persistence_concurrency.sh | bash
 ```
 
-Las pruebas SQL usan transacciones y revierten sus fixtures. La prueba concurrente usa dos sesiones independientes y elimina exclusivamente sus registros de prueba al terminar. No sube objetos a Storage. Los resultados están registrados en [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
+The SQL suites roll back their fixtures. The concurrency script uses independent PostgreSQL sessions and removes its test metadata. The script works with Windows-mounted checkouts by normalizing CRLF line endings.
 
-Desde PowerShell, ejecuta la prueba de integración con dos sesiones reales de Auth y PostgREST:
+### HTTP and browser integration
+
+With the local stack and Edge Functions running, use the supplied PowerShell wrappers from an unlinked Windows checkout:
 
 ```powershell
 & .\supabase\tests\run_project_draft_api.ps1
+& .\supabase\tests\run_project_design_api.ps1
+& .\supabase\tests\run_project_draft_api.ps1 -TestFile project_planning_api.test.mjs
 ```
 
-El ejecutor extrae las claves de la instancia exclusivamente local en memoria, las entrega al proceso de prueba y elimina las variables temporales al finalizar. La clave de servidor sirve para borrar los usuarios de prueba creados por esa ejecución. El script rechaza URLs externas. Las claves y los tokens de sesión permanecen fuera de la salida y de Git.
+The runner reads keys from the local instance in memory, rejects external URLs, and clears temporary environment variables at the end. The suites exercise real Auth, PostgreSQL, and Storage. The planning integration substitutes the external AI response.
 
-Referencias: [Inicio local de Supabase](https://supabase.com/docs/guides/local-development/cli/getting-started) y [reinicio local](https://supabase.com/docs/reference/cli/supabase-db-reset).
+For the browser suite, also run Vite at `http://127.0.0.1:5173` with the local public environment configured. The Chrome path defaults to `C:/Program Files/Google/Chrome/Application/chrome.exe`; set `INWU_CHROME` if it differs.
+
+```powershell
+& .\supabase\tests\run_project_draft_api.ps1 -TestFile mvp_browser.test.mjs
+```
+
+When the local Edge Runtime lacks a Gemini key, setting `INWU_EXPECT_NO_GEMINI_KEY=1` adds a check for the real function's missing-configuration error. The successful planning scenario uses an intercepted request with real local services and a controlled Gemini response. The recorded results are in [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
+
+## Stop and reset
+
+```bash
+supabase stop
+```
+
+Starting again preserves the local volumes. To intentionally reset a disposable local database and reapply its migrations, use `supabase db reset --local`. This discards local database changes and records.
+
+## Production deployment
+
+The published MVP uses Vercel and Supabase Cloud. The following procedure is for a deliberate release, from a separately linked deployment checkout.
+
+1. Back up the database and any stored objects. Confirm the target project and inspect the migration dry run.
+
+   ```bash
+   supabase db push --remote --dry-run
+   supabase db push --remote
+   ```
+
+2. Configure `GEMINI_API_KEY` (and optional `GEMINI_MODEL`) in Supabase Edge Function secrets. Deploy the three functions after the database migrations.
+
+   ```bash
+   supabase functions deploy analyze-interface project-designs plan-project --no-verify-jwt
+   ```
+
+3. Configure the Vercel project with the production Supabase URL and public key. Use `npm run build` as the build command, `dist` as the output directory, and Node.js 24.
+4. Configure Supabase Auth email/password registration, guest sign-ins, site URL, redirect origins, and production email delivery requirements. Coordinate the frontend and function release so users do not create drafts from a mixed-version interface.
+5. Smoke-test a designated account in production. Verify sign-in, draft recovery, private image upload and download, a real Gemini generation, task dependencies and progress, and isolation from another account. Record actual production results separately from the local controlled-provider suites.
+
+The live URL is [inwu.vercel.app](https://inwu.vercel.app). The repository records manual validation commands and the release audit. See [Supabase's deployment documentation](https://supabase.com/docs/guides/functions/deploy) and [backup guidance](https://supabase.com/docs/guides/platform/backups).

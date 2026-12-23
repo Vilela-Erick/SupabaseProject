@@ -19,4 +19,4 @@ La identidad persistente del trabajador permanece en `workers`. La relación `pr
 
 ## Consecuencias
 
-Se conserva un único identificador de proyecto y cada trabajador puede reutilizarse en varios proyectos. Borrar un trabajador conserva sus perfiles de proyecto y elimina el vínculo. Las rutas del frontend y las operaciones de persistencia deberán distinguir proyectos planificados de borradores.
+Se conserva un único identificador de proyecto y cada trabajador puede reutilizarse en varios proyectos. Borrar un trabajador conserva sus perfiles de proyecto y elimina el vínculo, salvo durante una planificación en curso. Las rutas del frontend y las operaciones de persistencia distinguen proyectos planificados de borradores.

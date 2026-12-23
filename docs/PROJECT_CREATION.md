@@ -1,5 +1,7 @@
 # Creación de proyectos · InWU 2.0
 
+> Registro histórico de la fase 3 y su propuesta de persistencia. El MVP incorpora ya el asistente persistente, el Storage privado y la generación sobre diseños confirmados. Para el funcionamiento actual, consulta [ARCHITECTURE.md](ARCHITECTURE.md), [DATABASE.md](DATABASE.md) y [DRAFT_RPC.md](DRAFT_RPC.md).
+
 ## Alcance implementado
 
 La ruta `#/analizar` abre el asistente de cuatro pasos. `#/analizar/imagen` conserva el análisis funcional de una captura y el acceso a la demo; las rutas de diseños de ejemplo siguen operativas.
