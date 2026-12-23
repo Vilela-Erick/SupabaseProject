@@ -13,7 +13,7 @@ La escritura concurrente puede sobrescribir un borrador o reservar más imágene
 
 ## Decisión
 
-El proyecto tiene una revisión incremental gestionada por un trigger. La futura RPC comprobará la revisión esperada y actualizará el padre una vez junto a sus relaciones, dentro de una transacción.
+El proyecto tiene una revisión incremental gestionada por un trigger. La RPC comprueba la revisión esperada y actualiza el padre una vez junto a sus relaciones, dentro de una transacción.
 
 Las posiciones de los diseños se restringen a 0–4 con un índice único parcial para reservas activas. La ruta del objeto se genera en PostgreSQL y la solicitud es única por proyecto. Los registros eliminados conservan la ruta como tombstone, liberan su posición y permiten futuras reconciliaciones. Se restringe la eliminación física de proyectos con metadatos de diseños hasta que la operación de limpieza confirme su eliminación.
 
@@ -21,4 +21,4 @@ Las tablas nuevas aplican RLS y conceden exclusivamente lectura al rol autentica
 
 ## Consecuencias
 
-Los límites y la propiedad son independientes de React. La prueba de sesiones concurrentes comprueba las restricciones de PostgreSQL. Los cambios de las relaciones se coordinarán mediante la futura RPC y la subida, confirmación y eliminación física de imágenes se realizarán mediante Storage API en el bloque correspondiente.
+Los límites y la propiedad son independientes de React. La prueba de sesiones concurrentes comprueba las restricciones de PostgreSQL. Las RPC coordinan las relaciones y la Edge Function realiza la subida, confirmación y eliminación física de imágenes mediante Storage API.

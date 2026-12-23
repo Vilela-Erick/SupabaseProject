@@ -1,0 +1,93 @@
+erDiagram
+    direction LR
+    %% auth_users representa auth.users (referencia externa).
+    projects ||..o{ project_designs : "project_id, owner_id"
+    projects ||..o{ project_members : "project_id, owner_id"
+    workers o|..o{ project_members : "worker_id, owner_id"
+    projects ||..o{ project_technologies : "project_id, owner_id"
+    auth_users ||..o{ projects : "owner_id"
+    tasks ||..o{ task_dependencies : "project_id, depends_on_task_id"
+    tasks ||..o{ task_dependencies : "project_id, task_id"
+    workers o|..o{ tasks : "assignee_id"
+    projects ||..o{ tasks : "project_id"
+    auth_users ||..o{ workers : "owner_id"
+    project_designs {
+        uuid id PK "NOT NULL"
+        uuid project_id FK "NOT NULL"
+        uuid owner_id FK "NOT NULL"
+        uuid upload_request_id "NOT NULL"
+        smallint position "NOT NULL"
+        text original_name "NOT NULL"
+        text content_type "NOT NULL"
+        bigint byte_size "NOT NULL"
+        text sha256 "NOT NULL"
+        text object_path UK "NOT NULL; GENERATED"
+        text upload_state "NOT NULL"
+        timestamptz created_at "NOT NULL"
+        timestamptz updated_at "NOT NULL"
+        timestamptz confirmed_at "NULL"
+        timestamptz deleted_at "NULL"
+        timestamptz reservation_expires_at "NOT NULL"
+        uuid lease_token "NULL"
+        timestamptz lease_until "NULL"
+        text lease_kind "NULL"
+        timestamptz purge_after "NULL"
+    }
+    project_members {
+        uuid id PK "NOT NULL"
+        uuid project_id FK "NOT NULL"
+        uuid owner_id FK "NOT NULL"
+        uuid worker_id FK "NULL"
+        text name "NOT NULL"
+        skill[] skills "NOT NULL"
+        smallint availability_hours "NOT NULL"
+        timestamptz created_at "NOT NULL"
+        timestamptz updated_at "NOT NULL"
+    }
+    project_technologies {
+        uuid project_id PK, FK "NOT NULL"
+        uuid owner_id FK "NOT NULL"
+        text name PK "NOT NULL"
+        timestamptz created_at "NOT NULL"
+    }
+    projects {
+        uuid id PK "NOT NULL"
+        uuid owner_id FK "NOT NULL"
+        text title "NOT NULL"
+        timestamptz created_at "NOT NULL"
+        boolean is_example "NOT NULL"
+        text description "NULL"
+        text objective "NULL"
+        text planning_state "NOT NULL"
+        smallint wizard_step "NOT NULL"
+        uuid draft_request_id "NULL"
+        timestamptz updated_at "NOT NULL"
+        bigint revision "NOT NULL"
+        bigint discard_revision "NULL"
+    }
+    task_dependencies {
+        uuid project_id FK "NOT NULL"
+        uuid task_id PK, FK "NOT NULL"
+        uuid depends_on_task_id PK, FK "NOT NULL"
+    }
+    tasks {
+        uuid id PK "NOT NULL"
+        uuid project_id FK "NOT NULL"
+        text title "NOT NULL"
+        text description "NOT NULL"
+        skill[] required_skills "NOT NULL"
+        task_status status "NOT NULL"
+        uuid assignee_id FK "NULL"
+        integer position "NOT NULL"
+        timestamptz created_at "NOT NULL"
+    }
+    workers {
+        uuid id PK "NOT NULL"
+        uuid owner_id FK "NOT NULL"
+        text name "NOT NULL"
+        skill[] skills "NOT NULL"
+        timestamptz created_at "NOT NULL"
+    }
+    auth_users {
+        uuid id PK "NOT NULL; auth.users"
+    }

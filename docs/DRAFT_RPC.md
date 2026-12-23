@@ -1,17 +1,17 @@
 # RPC de borradores · InWU 2.0
 
-Migraciones `20261220093000_inwu_project_draft_rpcs.sql` y `20261220093100_inwu_draft_worker_unlink_revision.sql`. Las operaciones usan la sesión de Supabase Auth existente y el propietario autenticado. El asistente todavía conserva su estado local; su conexión con estas operaciones corresponde a la inspección e integración frontend posterior.
+Las migraciones `20261220093000_inwu_project_draft_rpcs.sql` y `20261220093100_inwu_draft_worker_unlink_revision.sql` introducen estas operaciones, ampliadas por las migraciones de Storage y planificación. El asistente consume las RPC mediante `src/services/draftService.ts` y el coordinador `src/projectDraftPersistence.ts`, con la sesión de Supabase Auth y el propietario autenticado.
 
 ## Operaciones
 
 | Operación | Entrada | Salida |
 | --- | --- | --- |
 | `create_project_draft` | `p_request_id: uuid`, `p_title: text`, `p_description: text|null`, `p_objective: text|null`, `p_wizard_step: integer`, `p_technologies: text[]`, `p_members: jsonb` | Borrador completo. La primera creación devuelve revisión 1. Los campos posteriores al título tienen valores por defecto. |
-| `get_project_draft` | `p_project_id: uuid` | Borrador completo del propietario. |
+| `get_project_draft` | `p_project_id: uuid` | Proyecto propio en estado `draft` o `planning`, con sus relaciones. |
 | `update_project_draft` | `p_project_id: uuid`, `p_expected_revision: bigint`, `p_title: text`, `p_description: text|null`, `p_objective: text|null`, `p_wizard_step: integer`, `p_technologies: text[]`, `p_members: jsonb` | Borrador completo, con revisión incrementada exactamente en 1. Todos los parámetros son obligatorios; las listas representan el conjunto completo deseado. |
 | `delete_project_draft` | `p_project_id: uuid`, `p_expected_revision: bigint` | `{ project_id, revision, deleted: true }`. La revisión es la última versión del registro eliminado. |
 
-Para consultar los borradores se utiliza la consulta de proyectos existente, filtrada por estado `draft`. La política RLS de `projects` restringe la consulta al propietario:
+La biblioteca consulta los proyectos del propietario mediante RLS y distingue los estados `draft`, `planning` y `planned`. Para listar específicamente los borradores editables se puede usar:
 
 ```ts
 supabase.from('projects')
@@ -39,7 +39,7 @@ type DraftMemberInput = {
 }
 ```
 
-`ProjectRow` incluye los campos existentes del proyecto y `description`, `objective`, `planning_state`, `wizard_step`, `draft_request_id`, `revision` y `updated_at`. Las filas de integrantes y diseños usan los nombres del [esquema relacional](DATABASE.md). Se obtiene un resultado consistente con las tecnologías ordenadas por nombre, los integrantes por fecha e identificador, y los diseños activos por posición. Los registros de diseños en estado `deleted` se conservan como metadatos de reconciliación y quedan fuera de la lectura del borrador.
+`ProjectRow` incluye los campos existentes del proyecto y `description`, `objective`, `planning_state`, `wizard_step`, `draft_request_id`, `revision`, `discard_revision` y `updated_at`. La respuesta de PostgreSQL también contiene los campos del lease de planificación. Las filas de integrantes y diseños usan los nombres del [esquema relacional](DATABASE.md). Se obtiene un resultado consistente con las tecnologías ordenadas por nombre, los integrantes por fecha e identificador, y los diseños activos por posición. Los registros de diseños en estado `deleted` se conservan como metadatos de reconciliación y quedan fuera de la lectura del borrador.
 
 ### Validación y actualización
 
@@ -51,12 +51,12 @@ La RPC sincroniza las listas completas, conserva los identificadores y fechas de
 
 Las operaciones de modificación adquieren un bloqueo de fila sobre el borrador, comprueban la revisión esperada, aplican las relaciones y actualizan el proyecto una vez. El trigger de `projects` incrementa la revisión y actualiza la fecha. Aunque el cliente envíe los mismos datos, un guardado aceptado incrementa la revisión una vez. Un fallo en cualquier sentencia revierte la operación completa, incluida la revisión.
 
-El flujo histórico de eliminación de trabajadores puede desvincular relaciones de integrantes por su clave foránea. Un trigger privado con `SECURITY DEFINER` detecta la eliminación real del trabajador e incrementa la revisión del borrador afectado. El privilegio se necesita para que el borrado autorizado desde Equipo pueda actualizar la revisión sin conceder permisos directos de escritura sobre proyectos. El trigger comprueba la identidad del actor cuando existe, el propietario y la relación, y solo toca un borrador cuyo trabajador ha desaparecido. El intercambio de integrantes que siguen registrados dentro de una RPC no activa ese incremento adicional.
+El flujo de eliminación de trabajadores puede desvincular relaciones de integrantes por su clave foránea. Un trigger privado con `SECURITY DEFINER` detecta la eliminación real del trabajador e incrementa la revisión del borrador afectado. El privilegio permite que el borrado autorizado desde Equipo actualice la revisión sin conceder permisos directos de escritura sobre proyectos. El trigger comprueba la identidad del actor cuando existe, el propietario y la relación. Durante el estado `planning` rechaza la desvinculación del trabajador; la planificación debe resolverse antes de eliminarlo. El intercambio de integrantes que siguen registrados dentro de una RPC no activa ese incremento adicional.
 
 | SQLSTATE | Significado |
 | --- | --- |
 | `IW401` | Falta una identidad autenticada. |
-| `IW404` | Borrador inexistente, perteneciente a otro propietario o fuera del estado draft. |
+| `IW404` | Proyecto inexistente, perteneciente a otro propietario o fuera del estado permitido por la operación. |
 | `IW422` | Datos inválidos o asociación no válida. |
 | `IW409` | Conflicto de revisión o eliminación bloqueada. |
 
@@ -70,11 +70,11 @@ PostgREST devuelve el SQLSTATE en `error.code`, el mensaje en `error.message` y 
 }
 ```
 
-Ante `revision_conflict`, el cliente podrá recuperar el borrador vigente y decidir cómo reconciliarlo con sus cambios locales. Una eventual cancelación transaccional por deadlock o serialización (`40P01` o `40001`) permite reintentar después de consultar la versión vigente.
+Ante `revision_conflict`, el cliente conserva los cambios locales y permite elegir recuperar la versión guardada o conservar los campos editados con una revisión recuperada explícitamente. El siguiente guardado vuelve a comprobar la revisión. Una cancelación transaccional por deadlock o serialización (`40P01` o `40001`) requiere consultar la versión vigente antes de reintentar.
 
 ## Idempotencia
 
-El cliente genera un UUID de solicitud una sola vez por creación. La restricción única parcial de `projects(owner_id, draft_request_id)` arbitra creaciones simultáneas mediante `INSERT ... ON CONFLICT DO NOTHING`. Una repetición devuelve el borrador vigente con su revisión actual; la carga repetida no se aplica. La nueva carga se valida en la primera creación y las repeticiones son lecturas. El mismo UUID pertenece a un espacio separado para cada propietario.
+El cliente genera un UUID de solicitud una sola vez por creación. La restricción única parcial de `projects(owner_id, draft_request_id)` arbitra creaciones simultáneas mediante `INSERT ... ON CONFLICT DO NOTHING`. Una repetición devuelve la versión vigente mientras el proyecto esté en `draft` o `planning`; la carga repetida no se aplica. Si ya está planificado, se recupera por su identificador mediante el tablero. El mismo UUID pertenece a un espacio separado para cada propietario.
 
 El identificador permanece asociado al proyecto mientras exista la fila. Si se elimina deliberadamente el borrador, la clave queda disponible; un cliente debe descartar la solicitud después de confirmar la eliminación. La actualización y la eliminación usan revisión esperada, con lo que una repetición después de una mutación exitosa recibe conflicto o borrador inexistente según corresponda.
 
