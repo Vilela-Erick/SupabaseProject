@@ -1,6 +1,9 @@
-import { createClient, FunctionsHttpError } from '@supabase/supabase-js'
+import { FunctionsHttpError } from '@supabase/supabase-js'
 import type { Board, Project, Skill, TaskStatus, Worker } from './contract'
 import { demoApi } from './demo'
+import { getSupabaseClient as supabase, isDemo } from './supabase'
+
+export { isDemo } from './supabase'
 
 export interface InwuApi {
   connect(): Promise<void>
@@ -13,27 +16,6 @@ export interface InwuApi {
   analyze(image: File): Promise<Board>
   createExampleProject(): Promise<Board>
   setStatus(taskId: string, status: TaskStatus): Promise<Board>
-}
-
-const url = import.meta.env.VITE_SUPABASE_URL?.trim()
-const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim()
-export const isDemo = !url && !key
-
-type WorkerDetails = Pick<Worker, 'name' | 'skills'>
-type Table<Row, Insert = never, Update = never> = { Row: Row; Insert: Insert; Update: Update; Relationships: [] }
-type Database = {
-  public: {
-    Tables: {
-      workers: Table<Worker, WorkerDetails, WorkerDetails>
-      projects: Table<Project>
-    }
-    Views: Record<never, never>
-    Functions: {
-      get_project_board: { Args: { p_project_id: string }; Returns: Board }
-      set_task_status: { Args: { p_task_id: string; p_status: TaskStatus }; Returns: Board }
-      create_example_project: { Args: Record<never, never>; Returns: Board }
-    }
-  }
 }
 
 const errorMessages: Record<string, string> = {
@@ -73,13 +55,6 @@ function httpMessage(status: number) {
 }
 
 function createRemoteApi(): InwuApi {
-  let client: ReturnType<typeof createClient<Database>> | undefined
-
-  function supabase() {
-    if (!url || !key) throw new Error('Configura la URL de Supabase y su clave publicable para conectarte.')
-    return client ??= createClient<Database>(url, key)
-  }
-
   return {
     async connect() {
       const { auth } = supabase()

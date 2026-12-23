@@ -6,6 +6,8 @@ import { imageTypes, validateImage } from './contract'
 import type { Board } from './contract'
 import { ErrorNotice } from './components'
 import type { InterfaceExample } from './examples'
+import { ProjectExamples } from './ProjectExamples'
+import { analyzeProjectImage } from './analyzeProject'
 
 export function Analyze({ example, onCreated }: { example?: InterfaceExample; onCreated: (board: Board) => void }) {
   const [image, setImage] = useState<File | null>(null)
@@ -59,12 +61,14 @@ export function Analyze({ example, onCreated }: { example?: InterfaceExample; on
     if (busy || (!image && !selectedExample)) return
     if (isDemo) return createProject(() => api.createExampleProject(), 'example')
     return createProject(async () => {
-      if (image) return api.analyze(image)
-      if (!selectedExample) throw new Error('Selecciona una imagen para analizar.')
-      const response = await fetch(selectedExample.image)
-      if (!response.ok) throw new Error('No se pudo cargar la captura de ejemplo. Inténtalo de nuevo.')
-      const file = new File([await response.blob()], `${selectedExample.id}.png`, { type: 'image/png' })
-      return api.analyze(file)
+      let file = image
+      if (!file) {
+        if (!selectedExample) throw new Error('Selecciona una imagen para analizar.')
+        const response = await fetch(selectedExample.image)
+        if (!response.ok) throw new Error('No se pudo cargar la captura de ejemplo. Inténtalo de nuevo.')
+        file = new File([await response.blob()], `${selectedExample.id}.png`, { type: 'image/png' })
+      }
+      return analyzeProjectImage(file)
     }, 'analyze')
   }
 
@@ -72,7 +76,7 @@ export function Analyze({ example, onCreated }: { example?: InterfaceExample; on
     <div className="page analyze-page">
       <header className="project-heading">
         <span className="page-icon" aria-hidden="true"><ImagePlus size={26} strokeWidth={1.8} /></span>
-        <div><h1>Nuevo proyecto</h1><p>Sube una captura de interfaz para generar un tablero con tareas, dependencias y responsables.</p></div>
+        <div><h1>Analizar una imagen</h1><p>Sube una captura de interfaz para generar un tablero con tareas, dependencias y responsables.</p></div>
       </header>
       <form className="panel analyze-form" onSubmit={submit} aria-labelledby="upload-title">
         <div className="panel-heading"><h2 id="upload-title">Imagen de la interfaz</h2></div>
@@ -109,7 +113,7 @@ export function Analyze({ example, onCreated }: { example?: InterfaceExample; on
               <span className="upload-icon"><UploadCloud size={24} aria-hidden="true" /></span>
               <strong>Arrastra una imagen aquí</strong>
               <p>PNG, JPEG o WebP de hasta 5 MiB</p>
-              <button type="button" className="button" onClick={() => input.current?.click()}>Seleccionar imagen</button>
+              <button type="button" className="button" disabled={busy} onClick={() => input.current?.click()}>Seleccionar imagen</button>
             </>
           )}
         </div>
@@ -120,13 +124,14 @@ export function Analyze({ example, onCreated }: { example?: InterfaceExample; on
         </button>}
         {busy && <p className="analysis-note" role="status">{operation === 'example' ? 'Abriendo el tablero de ejemplo…' : 'Gemini está analizando la imagen y generando el plan…'}</p>}
         <div className="form-actions">
-          <a className="button button-ghost" href="#/inicio"><ArrowLeft size={16} /> Volver al inicio</a>
+          <a className="button button-ghost" href="#/analizar"><ArrowLeft size={16} /> Volver al asistente</a>
           <button type="submit" className="button button-primary" disabled={!imageName || busy}>
             {operation === 'analyze' ? 'Generando…' : isDemo ? 'Abrir tablero de ejemplo' : 'Analizar con Gemini'}
             {operation === 'analyze' ? <LoaderCircle className="spin" size={17} /> : <ArrowRight size={17} />}
           </button>
         </div>
       </form>
+      {!imageName && <ProjectExamples opening={busy} onOpen={() => void createProject(() => api.createExampleProject(), 'example')} />}
     </div>
   )
 }

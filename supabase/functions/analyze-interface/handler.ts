@@ -62,23 +62,27 @@ export async function readImage(request: Request): Promise<{ mimeType: string; b
   return { mimeType, bytes };
 }
 
-class GeminiError extends Error {
+export class GeminiError extends Error {
   constructor(readonly status: number) {
     super("Error de Gemini.");
   }
 }
 
-async function generatePlan(
-  image: { mimeType: string; bytes: Uint8Array },
-  config: Config,
-  request: typeof fetch,
-): Promise<Analysis> {
-  const model = encodeURIComponent(config.model || "gemini-3.5-flash-lite");
+export type AnalysisImage = { mimeType: string; bytes: Uint8Array };
+
+export function inlineImage(image: AnalysisImage) {
   // Triplet boundaries keep the independently encoded chunks free of interior padding.
   const chunks: string[] = [];
   for (let offset = 0; offset < image.bytes.length; offset += 12_288) {
     chunks.push(btoa(String.fromCharCode(...image.bytes.subarray(offset, offset + 12_288))));
   }
+  return { inlineData: { mimeType: image.mimeType, data: chunks.join("") } };
+}
+
+export async function generateContent(
+  parts: object[], config: Pick<Config, "geminiKey" | "model">, request: typeof fetch,
+): Promise<Analysis> {
+  const model = encodeURIComponent(config.model || "gemini-3.5-flash-lite");
   const response = await request(
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
     {
@@ -86,9 +90,7 @@ async function generatePlan(
       headers: { "Content-Type": "application/json", "x-goog-api-key": config.geminiKey },
       signal: AbortSignal.timeout(45_000),
       body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }, {
-          inlineData: { mimeType: image.mimeType, data: chunks.join("") },
-        }] }],
+        contents: [{ parts }],
         generationConfig: {
           responseMimeType: "application/json",
           responseJsonSchema: analysisSchema,
@@ -111,6 +113,10 @@ async function generatePlan(
     .map((part: { text: string }) => part.text)
     .join("");
   return parseAnalysis(JSON.parse(text));
+}
+
+function generatePlan(image: AnalysisImage, config: Config, request: typeof fetch) {
+  return generateContent([{ text: prompt }, inlineImage(image)], config, request);
 }
 
 export function createHandler(config: Config, request: typeof fetch = fetch) {
