@@ -1,5 +1,7 @@
 # InWU 2.0
 
+[English](README.md) | [Español](README.es.md)
+
 AI-assisted software project planning and task management, built with React, PostgreSQL, and Supabase.
 
 ## Project overview
